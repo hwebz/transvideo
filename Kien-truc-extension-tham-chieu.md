@@ -1,32 +1,29 @@
-# Báo cáo kiến trúc TransVideo AI 1.1.4
+# Báo cáo kiến trúc extension dịch video tham chiếu
 
-**Khảo sát bản extension đang được cài trên Brave, ngày 22/12/2026**
+**Khảo sát kỹ thuật ngày 22/12/2026**
+
+Tên thương mại, mã định danh, đường dẫn cài đặt và địa chỉ dịch vụ của extension tham chiếu đã được ẩn danh. Các tên module mang dấu hiệu nhận diện được mô tả theo chức năng.
 
 ## 1. Tóm tắt tổng quan
 
-TransVideo AI là một hệ thống dịch video khi đang xem, triển khai dưới dạng Chrome Extension Manifest V3. Kiến trúc kết hợp xử lý trong trình duyệt, xử lý âm thanh trong một offscreen document, điều phối qua service worker và gọi dịch vụ AI từ xa.
+Extension tham chiếu là một hệ thống dịch video khi đang xem, triển khai dưới dạng Chrome Extension Manifest V3. Kiến trúc kết hợp xử lý trong trình duyệt, xử lý âm thanh trong một offscreen document, điều phối qua service worker và gọi dịch vụ AI từ xa.
 
 Điểm quan trọng nhất của hệ thống là **có nhiều đường lấy nội dung lời thoại**. Nếu video đã có phụ đề, extension tận dụng phụ đề. Nếu chỉ có âm thanh, nó tìm nguồn media để nhận dạng trước theo từng đoạn hoặc thu âm theo thời gian thực. Văn bản sau đó đi qua bộ điều phối dịch, bộ tổng hợp giọng nói và bộ đồng bộ với thời gian phát video. Mỗi giai đoạn có cơ chế dự phòng và cache riêng.
 
 | Hạng mục | Kết quả khảo sát |
 |---|---|
-| Tên đầy đủ | TransVideo AI — Video Translator, Subtitles & Dubbing |
-| Phiên bản | **1.1.4** |
-| Extension ID | `aofdelmbkdeegjindlaacklmgjlenedm` |
-| Hồ sơ Brave | `Default`. Có mục đăng ký cài đặt tương ứng trong Secure Preferences, danh sách lý do vô hiệu hóa rỗng. |
 | Nền tảng | Chromium Extensions, Manifest V3, Chrome tối thiểu 116 |
-| Trang chủ khai báo | `https://selltool.vn/transvideo/extension` |
 | Công nghệ | JavaScript ES modules, HTML, CSS, DOM, Fetch, WebSocket, Web Audio, AudioWorklet, WebCrypto, Cache Storage |
 | Gói đã cài | 92 tệp, khoảng 3,65 MiB (3.823.481 byte), gồm 58 JS, 24 JSON, 5 PNG, 3 HTML, 2 CSS |
 | Mã thực thi content | `src/content/content-bundle.js` khoảng 1,17 MiB. Các module JS tương ứng cũng có trong gói, thuận tiện cho phân tích. |
 | Đồ thị mã nguồn | Codebase Memory MCP lập chỉ mục 2.090 nút, 6.614 quan hệ, nhận diện 18 lớp. Các số liệu đồ thị bao gồm cả mã đóng gói và module gốc, có thể có biểu diễn trùng. |
 | Kiểu kiến trúc | Event-driven, nhiều ngữ cảnh thực thi, adapter theo loại nguồn video, pipeline xử lý bất đồng bộ, cache cục bộ và API từ xa |
 | Sáu website mặc định | YouTube, Bilibili, Douyin, TikTok, Xiaohongshu, RedNote. Có khả năng thêm domain theo cấu hình. |
-| ASR (nhận dạng giọng nói) | Cloud ASR của hệ thống Selltool, với nhánh guest, tài khoản và API key |
-| Dịch (MT/LLM) | Chrome Translator nếu khả dụng, Google, Edge, Bing, Yandex, MyMemory, AI qua Selltool hoặc API key riêng (BYOK) |
-| TTS (tổng hợp giọng nói) | Google Translate TTS, Edge/Bing Neural TTS, TransVoice Pro/Pre qua máy chủ, hỗ trợ phát kiểu Web Speech |
+| ASR (nhận dạng giọng nói) | Cloud ASR của hệ thống nhà cung cấp dịch vụ, với nhánh guest, tài khoản và API key |
+| Dịch (MT/LLM) | Chrome Translator nếu khả dụng, Google, Edge, Bing, Yandex, MyMemory, AI qua nhà cung cấp dịch vụ hoặc API key riêng (BYOK) |
+| TTS (tổng hợp giọng nói) | Google Translate TTS, Edge/Bing Neural TTS, TTS theo cấp dịch vụ qua máy chủ, hỗ trợ phát kiểu Web Speech |
 
-**Nguồn khảo sát.** Đọc trực tiếp `manifest.json`, cấu trúc và mã JavaScript trong thư mục cài đặt, kiểm tra thông tin đăng ký của Brave, lập đồ thị lời gọi và đối chiếu các hàm triển khai. Báo cáo mô tả logic bản 1.1.4 và giá trị mặc định trong mã. Chưa thực nghiệm phát video, bắt âm thanh, gửi yêu cầu API, đo độ trễ, đọc dữ liệu cấu hình/tài khoản thực tế hoặc xác minh hạ tầng phía Selltool. Những tính năng phụ thuộc website, trình duyệt và nhà cung cấp có thể hoạt động khác nhau lúc chạy.
+**Nguồn khảo sát.** Đọc trực tiếp `manifest.json`, cấu trúc và mã JavaScript trong thư mục cài đặt, kiểm tra thông tin đăng ký của Brave, lập đồ thị lời gọi và đối chiếu các hàm triển khai. Báo cáo mô tả logic bản khảo sát và giá trị mặc định trong mã. Chưa thực nghiệm phát video, bắt âm thanh, gửi yêu cầu API, đo độ trễ, đọc dữ liệu cấu hình/tài khoản thực tế hoặc xác minh hạ tầng phía nhà cung cấp dịch vụ. Những tính năng phụ thuộc website, trình duyệt và nhà cung cấp có thể hoạt động khác nhau lúc chạy.
 
 ## 2. Sơ đồ kiến trúc tổng thể
 
@@ -38,7 +35,7 @@ flowchart TB
         V[Video / CC / DOM / Media CDN]
         H[page-hook.js - MAIN world]
         L[loader.js + content-bundle.js - ISOLATED world]
-        C[TransVideoLiveController]
+        C[VideoLiveController]
         A[AdapterRegistry và 4 nhóm adapter]
         P[VideoSyncController / DubbingPlayer / Overlay]
         V --> H
@@ -56,12 +53,12 @@ flowchart TB
     V -. Thu âm tab hoặc media element .-> OFF
     OFF --> PCM[PCM 16 kHz / VAD / WAV / Ogg Opus]
     PCM --> SW
-    SW --> ASR[Selltool Cloud ASR]
+    SW --> ASR[nhà cung cấp dịch vụ Cloud ASR]
     ASR --> SW
     SW <--> TR[Translation Coordinator]
-    TR <--> TP[Chrome Translator / Selltool / API riêng / dịch miễn phí]
+    TR <--> TP[Chrome Translator / nhà cung cấp dịch vụ / API riêng / dịch miễn phí]
     SW <--> TTS[TTS Coordinator]
-    TTS <--> VP[Google / Microsoft / TransVoice]
+    TTS <--> VP[Google / Microsoft / TTS máy chủ]
     SW <--> S[Local / Session Storage + Cache Storage]
 ```
 
@@ -69,7 +66,7 @@ Các ranh giới thực thi rất quan trọng. MAIN world chia sẻ môi trư�
 
 ## 3. Bản đồ các module
 
-Các đường dẫn dưới đây tính từ thư mục cài đặt `1.1.4_0/`. Ký hiệu `dòng` là dòng mã của phiên bản đã khảo sát.
+Các đường dẫn dưới đây tính từ thư mục gói tham chiếu. Ký hiệu `dòng` là dòng mã của phiên bản đã khảo sát.
 
 | Tầng | Module / lớp chính | Trách nhiệm | Dữ liệu hoặc đầu ra |
 |---|---|---|---|
@@ -78,7 +75,7 @@ Các đường dẫn dưới đây tính từ thư mục cài đặt `1.1.4_0/`.
 | Giao diện | `src/options/options.{html,js,css}` | Cấu hình chi tiết provider, giọng đọc, ngôn ngữ, website, giao diện, cache, API key | Settings, các thao tác quản lý |
 | Khởi động trang | `src/content/loader.js`, `content-bundle.js` | Kiểm tra website hợp lệ, khởi động controller, tránh chạy trùng và giữ video khi cần nạp trước | Controller theo document/frame |
 | Kết nối với website | `src/content/page-hook.js` | Quan sát `fetch`, XHR, player, URL, nguồn phụ đề; hỗ trợ khóa phát, theo dõi SPA | URL media, phụ đề, tín hiệu navigation |
-| Điều phối frontend | `src/content/controller.js` / `TransVideoLiveController` (dòng 878–6188) | Chọn video, khởi động/hủy pipeline, adapter, cache, lịch xử lý, tiến trình, đồng bộ, chuyển video và seek | Cues, TTS payload, trạng thái buffer |
+| Điều phối frontend | `src/content/controller.js` / `VideoLiveController` (dòng 878–6188) | Chọn video, khởi động/hủy pipeline, adapter, cache, lịch xử lý, tiến trình, đồng bộ, chuyển video và seek | Cues, TTS payload, trạng thái buffer |
 | Hiển thị | `src/content/overlay.js` / `PlayerOverlay` | Hiển thị phụ đề, tiến trình xử lý, các thao tác trên video, tùy chỉnh vị trí và kiểu chữ | DOM overlay |
 | Điều khiển player | `src/content/player-bar-injector.js` / `PlayerBarInjector`, `popout-pip.js` / `PopoutCinemaController`, `InPageVideoPinner` | Nút điều khiển trên player, giao diện cinema hoặc popout/PiP | Điều khiển và bố cục player |
 | Bộ đăng ký adapter | `src/adapters/registry.js` / `AdapterRegistry` | Đăng ký nhóm và adapter theo host/DOM/context, sắp xếp theo priority | Danh sách adapter phù hợp |
@@ -95,7 +92,7 @@ Các đường dẫn dưới đây tính từ thư mục cài đặt `1.1.4_0/`.
 | Lập lịch | `src/core/chunk-scheduler.js` / `ChunkScheduler`, `tts-block-planner.js` / `OrderedTtsQueue` | Lập lịch vùng sắp phát, xử lý trước, giới hạn lookahead, commit đúng thứ tự | Trạng thái chunk và block |
 | Đồng bộ | `src/content/dubbing-player.js` / `DubbingPlayer`, `src/content/video-sync.js` / `VideoSyncController`, `src/core/timeline-dub-scheduler.js` | Căn timeline clip audio, pause/resume/seek, tốc độ đọc, ducking âm gốc, phục hồi phát | Âm thanh và video đồng bộ |
 | Lưu trữ | `src/core/video-store.js` / `VideoCacheStore`, `cache.js` / `LruCache` | Chuẩn hóa định danh video, lưu phụ đề và metadata bền vững, cache audio trong RAM, LRU/TTL, khôi phục một phần hoặc đầy đủ | Cache index, cues, kết quả TTS trong RAM |
-| Tích hợp dịch vụ | `src/core/selltool-api.js` / `SelltoolApiClient` | Account, ticket guest, API v1, seat/quota, ASR, LLM, TTS, media probe | HTTP JSON và audio base64 |
+| Tích hợp dịch vụ | `src/core/cloud-api.js` / `CloudApiClient` | Account, ticket guest, API v1, seat/quota, ASR, LLM, TTS, media probe | HTTP JSON và audio base64 |
 | Bảo mật | `src/core/security-guards.js`, `key-vault.js`, `rea-security.js`, `rea-files.json` | Kiểm tra sender/URL, cấu hình đặc quyền, mã hóa key, xác thực toàn vẹn extension | Key/token, verdict, URL hợp lệ |
 | Nền tảng chung | `src/core/constants.js`, `site-allowlist.js`, `i18n.js`, `voices.js`, `pronunciation-dict.js`, `feed-dwell.js`, `op-queue.js` | Cấu hình mặc định, domain, ngôn ngữ UI, catalog giọng, từ điển phát âm, quản lý feed và hàng đợi tác vụ | Tiện ích dùng xuyên suốt |
 
@@ -156,7 +153,7 @@ sequenceDiagram
     participant B as Service Worker
     participant M as CDN / Video Site
     participant O as Offscreen
-    participant A as Selltool ASR
+    participant A as nhà cung cấp dịch vụ ASR
     participant T as Translation / TTS
     C->>C: Khóa phát tạm thời nếu cần
     C->>B: TV_PREPARE_VOD_PREFETCH
@@ -184,7 +181,7 @@ sequenceDiagram
 | Kỹ thuật | Cơ chế triển khai | Tác dụng |
 |---|---|---|
 | Direct media | Tìm candidates qua page hook, nguồn player, metadata và bộ phân giải YouTube trong background | Truy xuất nguồn có âm thanh, kể cả site sử dụng nhiều CDN |
-| Media probe dự phòng | `SelltoolApiClient.probeMediaStream()` có thể hỏi máy chủ bằng URL video để lấy candidate trực tiếp hoặc signed media-range proxy | Khi nhánh local không tìm được nguồn tải phù hợp và cho phép server resolve |
+| Media probe dự phòng | `CloudApiClient.probeMediaStream()` có thể hỏi máy chủ bằng URL video để lấy candidate trực tiếp hoặc signed media-range proxy | Khi nhánh local không tìm được nguồn tải phù hợp và cho phép server resolve |
 | HTTP Range MP4 | `probeRemoteMp4AudioIndex()` đọc cấu trúc MP4, chỉ mục audio từ `moov` và các cấu trúc fragmented MP4. `extractAdtsSliceFromRemoteMp4()` đọc range byte của audio AAC cần thiết, đóng ADTS | Hạn chế tải và giải mã toàn bộ video dài |
 | HLS | Phân tích master/media playlist, chọn audio/rendition, xử lý segment và byte range, tách AAC từ MPEG-TS, hỗ trợ AES-128 HLS qua key của stream | Thu thập audio từ HLS VOD. Mã nhận diện dấu hiệu DRM và live để chuyển nhánh thích hợp. |
 | Full decode | Khi khả thi, ghi media bytes vào Cache Storage tạm và chuyển `cacheUrl` tới offscreen. `decodeAudioData` và chuyển về mono 16 kHz | Tách âm thanh tại trình duyệt, dùng chung PCM cho nhiều slice |
@@ -269,10 +266,10 @@ Nguồn `audio-prefetch.js` dòng 444 trở đi, `live-vad.js`, `pcm-worklet.js`
 | `free_bing` | Bing Translator | Có token web và gọi endpoint dịch |
 | `free_yandex` | Yandex web translate | Dịch theo provider Yandex, có fallback |
 | `free_mymemory` | MyMemory | Ưu tiên MyMemory, có hạn mức từ nhà cung cấp |
-| `ext_auto` | Selltool AI/API Free tự động, fallback qua Chrome Translator hoặc các dịch vụ free | Yêu cầu account theo code |
-| `server_api_free` | AI/API Free qua Selltool, batch và retry, fallback web | Yêu cầu account theo code. Live có nhánh translate nhanh. |
+| `ext_auto` | AI/API Free của dịch vụ tự động, fallback qua Chrome Translator hoặc các dịch vụ free | Yêu cầu account theo code |
+| `server_api_free` | AI/API Free qua nhà cung cấp dịch vụ, batch và retry, fallback web | Yêu cầu account theo code. Live có nhánh translate nhanh. |
 | `server_ai` | Dịch AI bằng quota máy chủ, có thể thử BYOK rồi fallback tùy lỗi | Yêu cầu account theo code. Lỗi 401/402/seat có thể chặn fallback. |
-| `user_byok` | Gọi trực tiếp provider API người dùng cấu hình | Có giao thức OpenAI-compatible và provider-specific. Bản thân bước dịch BYOK đi trực tiếp từ extension tới provider, ASR vẫn có thể gọi Selltool ở nhánh lấy âm thanh. |
+| `user_byok` | Gọi trực tiếp provider API người dùng cấu hình | Có giao thức OpenAI-compatible và provider-specific. Bản thân bước dịch BYOK đi trực tiếp từ extension tới provider, ASR vẫn có thể gọi nhà cung cấp dịch vụ ở nhánh lấy âm thanh. |
 
 | Tối ưu dịch | Chi tiết |
 |---|---|
@@ -286,7 +283,7 @@ Nguồn `audio-prefetch.js` dòng 444 trở đi, `live-vad.js`, `pcm-worklet.js`
 
 **BYOK (Bring Your Own Key).** `user-byok.js` khai báo OpenRouter, Gemini, OpenAI, Anthropic, DeepSeek, DashScope, Groq, Cerebras, SiliconFlow và xAI. API key lấy từ cấu hình được giải mã trong extension. Client gửi văn bản/prompt đến nhà cung cấp theo chế độ đã chọn. Chất lượng, chi phí, model khả dụng và chính sách sử dụng phụ thuộc nhà cung cấp và lựa chọn của người dùng.
 
-Nguồn `adapters/translators/index.js` dòng 25–29, 96–126, 177–756, `user-byok.js`, `transvideo-ai.js`, `free-providers.js`, `google-gtx.js`, `chrome-builtin.js`, `selltool-api.js` dòng 1109–1335.
+Nguồn `adapters/translators/index.js` dòng 25–29, 96–126, 177–756, `user-byok.js`, `ai-translator.js`, `free-providers.js`, `google-gtx.js`, `chrome-builtin.js`, `cloud-api.js` dòng 1109–1335.
 
 ## 9. Bộ máy tạo giọng đọc (TTS)
 
@@ -297,14 +294,14 @@ Nguồn `adapters/translators/index.js` dòng 25–29, 96–126, 177–756, `use
 | Google TTS | Nhiều endpoint Google, có chia câu khi vượt giới hạn, retry và khả năng chuyển sang Edge. |
 | Edge Neural TTS | Ưu tiên Bing HTTPS `tfettts`, fallback WebSocket; khi chạy từ service worker có thể dùng offscreen bridge để tổng hợp. Dùng pool kết nối WebSocket và tái sử dụng session theo triển khai. |
 | Sticky fallback | Nếu Google/Edge lỗi và đổi được sang provider dự phòng, code ghi nhớ lựa chọn theo video/session và voice để giảm đổi giọng qua từng câu. |
-| `server_pro` / `server_pre` | TransVoice trên máy chủ, có xác thực tài khoản/API, gọi `/api/web-studio/auto/tts` hoặc `/api/v1/tts`, voice ID, tốc độ, text, có thể gửi nhiều câu cùng lúc. |
+| `server_pro` / `server_pre` | TTS máy chủ trên máy chủ, có xác thực tài khoản/API, gọi API tài khoản hoặc API key, voice ID, tốc độ, text, có thể gửi nhiều câu cùng lúc. |
 | Batch và căn hàng | `TtsCoordinator` hỗ trợ payload `single`, `paragraph`, `batch` và biến thể kết hợp. Khi server trả alignment, clip được liên kết với cue. Có fallback tổng hợp từng dòng khi batch thiếu/hỏng. |
 | Quản lý công việc | Global priority pool tối đa 18 slot, concurrency cấu hình Pro single 16, free single 6, batch group 4, tối đa 3 lần thử cho dòng. Cần kết hợp với giới hạn thực tế của provider. |
 | Từ điển phát âm | `pronunciation-dict.js` tiền xử lý text theo mapping phát âm, được áp dụng trước tạo giọng khi bật. |
 | Cache TTS | `LruCache(200)` lưu kết quả, giúp giảm tổng hợp lặp theo nội dung/voice/cấu hình. |
 | Web Speech | DubbingPlayer có đường xử lý payload `browser_speech` và `window.speechSynthesis`. Khả năng sử dụng phụ thuộc payload và voice list của môi trường. |
 
-Nguồn `adapters/tts/index.js` dòng 17–24, 555–cuối tệp, `edge-free-tts.js` dòng 480–cuối tệp, `google-tts.js`, `dubbing-player.js` dòng 1494–1564, `selltool-api.js` dòng 1382–1446.
+Nguồn `adapters/tts/index.js` dòng 17–24, 555–cuối tệp, `edge-free-tts.js` dòng 480–cuối tệp, `google-tts.js`, `dubbing-player.js` dòng 1494–1564, `cloud-api.js` dòng 1382–1446.
 
 ## 10. Cơ chế đồng bộ phụ đề và thuyết minh
 
@@ -367,32 +364,32 @@ Nguồn `service-worker.js` dòng 175–180, 220–258, 752–1146, 3027–cuố
 | Cache video bền vững `tv-live-video-store-v2` | Cue đã dịch dạng text và metadata, index `tv_live_saved_videos_index_v2` trong local storage | Default bật tự lưu, 150 MB, 40 video, TTL 14 ngày, eviction LRU/TTL |
 | RAM controller | Cues đã commit, raw ASR cues, ranges, story profile, clips, tiến trình | Gắn với pipeline/video hiện tại |
 
-`VideoCacheStore` chuẩn hóa video key theo ID (ví dụ `yt:<id>`, Bilibili BV/av và part, Douyin/TikTok item ID), sau đó ghép với target language và hậu tố cố định `text`. Metadata và coverage giúp phát hiện cache đầy đủ hoặc từng phần, tái xử lý vùng thiếu. **Bản 1.1.4 thực hiện cache bền vững text-only.** Trong `saveVideoBatch()` có lọc cue phải có bản dịch và xóa audio blobs legacy trên entry đang cập nhật. `loadVideoData()` trả `textOnlyCache: true`, `exactVoiceMatch: false` và `audioBatches: []`. Vì vậy, phát lại hoặc đổi giọng sẽ tổng hợp audio mới từ bản dịch lưu sẵn nếu cần, còn audio có thể được tái sử dụng từ cache RAM trong vòng đời đang chạy. Một số comment cũ và tham số `ttsPayload` trong background vẫn nhắc tới audio cache, nhưng hai phương thức save/load đã xác nhận chính sách text-only. Generic URL được lọc một số query tracking. Mã xử lý feed thiếu ID ổn định để giảm khả năng nhập nhầm nhiều video vào cùng cache entry. Các kết quả `fallback_source` bị loại khỏi thao tác lưu, đồng thời nhánh AI chặn lưu bản dịch dự phòng free vào cache AI.
+`VideoCacheStore` chuẩn hóa video key theo ID (ví dụ `yt:<id>`, Bilibili BV/av và part, Douyin/TikTok item ID), sau đó ghép với target language và hậu tố cố định `text`. Metadata và coverage giúp phát hiện cache đầy đủ hoặc từng phần, tái xử lý vùng thiếu. **Bản khảo sát thực hiện cache bền vững text-only.** Trong `saveVideoBatch()` có lọc cue phải có bản dịch và xóa audio blobs legacy trên entry đang cập nhật. `loadVideoData()` trả `textOnlyCache: true`, `exactVoiceMatch: false` và `audioBatches: []`. Vì vậy, phát lại hoặc đổi giọng sẽ tổng hợp audio mới từ bản dịch lưu sẵn nếu cần, còn audio có thể được tái sử dụng từ cache RAM trong vòng đời đang chạy. Một số comment cũ và tham số `ttsPayload` trong background vẫn nhắc tới audio cache, nhưng hai phương thức save/load đã xác nhận chính sách text-only. Generic URL được lọc một số query tracking. Mã xử lý feed thiếu ID ổn định để giảm khả năng nhập nhầm nhiều video vào cùng cache entry. Các kết quả `fallback_source` bị loại khỏi thao tác lưu, đồng thời nhánh AI chặn lưu bản dịch dự phòng free vào cache AI.
 
 Nguồn `video-store.js` dòng 10–110, 214–620, `cache.js`, `constants.js` dòng 16–24 và 455–461, `offscreen.js` dòng 340–348, `service-worker.js` dòng 2254–2311.
 
 ## 13. Các dịch vụ bên ngoài và dữ liệu qua mạng
 
-### 13.1. API Selltool
+### 13.1. API dịch vụ máy chủ
 
-Base mặc định `https://selltool.vn`. API client có nhánh riêng cho guest, account/extension session và server API key. Khi có API key thì một số tác vụ đi qua `/api/v1/*`. Với account, web-studio API dùng account/session token, cookie/CSRF tùy trường hợp, device, tab, channel và lease/seat. Guest dùng ticket và cơ chế proof-of-work (PoW) với guest ID.
+API client có nhánh riêng cho guest, account/extension session và server API key. Khi có API key thì một số tác vụ đi qua giao diện API dành cho khóa riêng. Với account, web-studio API dùng account/session token, cookie/CSRF tùy trường hợp, device, tab, channel và lease/seat. Guest dùng ticket và cơ chế proof-of-work (PoW) với guest ID.
 
-| Endpoint | Mục đích | Dữ liệu chính có thể gửi / nhận |
-|---|---|---|
-| `/api/account/me`, `/api/csrf` | Xác thực account, CSRF | Thông tin phiên và trạng thái account |
-| `/api/web-studio/ext-auth/license-key` | Kết nối bằng license key | Thông tin kích hoạt và token |
-| `/api/web-studio/auto/bootstrap-meta`, `/api/v1/status`, `/api/v1/voices` | Bootstrap account, quota, catalog giọng | Khả năng dịch vụ, voice metadata |
-| `/api/web-studio/auto/seat` | Acquire hoặc takeover seat | Tab/device/channel và lease |
-| `/api/web-studio/guest/ticket` | Cấp ticket guest | Guest ID, challenge/PoW proof, token |
-| `/api/web-studio/guest/probe` | Server media resolver | URL nguồn và ứng viên media/range |
-| `/api/web-studio/guest/media-range` | Media proxy khi được cấp signed URL | Range audio/video cần đọc |
-| `/api/web-studio/guest/asr`, `/api/web-studio/auto/asr`, `/api/v1/asr` | Nhận dạng giọng nói | Audio base64 WAV/Ogg, language, title hint, source URL, tùy chọn; nhận transcript và timestamp |
-| `/api/web-studio/auto/gemini`, `/api/v1/llm` | Dịch AI/server | Cue text, ngôn ngữ, style, context/story profile, speaker metadata tùy mode |
-| `/api/web-studio/auto/tts`, `/api/v1/tts` | Tổng hợp giọng | Text/batch lines, voice ID, engine, target/align language, speed; nhận audio và có thể có alignment |
-| `/api/web-studio/auto/voice-preview`, `/api/v1/voices/<id>/preview` | Nghe thử và đường synth tùy giọng | Voice ID, text thử hoặc cần tổng hợp |
-| `/api/web-studio/<service>/rea/challenge`, `/api/web-studio/<service>/rea/attest` | Kiểm tra toàn vẹn extension (REA) | Phiên bản, khóa công khai tạm, file digest/root, challenge và proof mã hóa |
+| Mục đích | Dữ liệu chính có thể gửi / nhận |
+|---|---|
+| Xác thực account, CSRF | Thông tin phiên và trạng thái account |
+| Kết nối bằng license key | Thông tin kích hoạt và token |
+| Bootstrap account, quota, catalog giọng | Khả năng dịch vụ, voice metadata |
+| Acquire hoặc takeover seat | Tab/device/channel và lease |
+| Cấp ticket guest | Guest ID, challenge/PoW proof, token |
+| Server media resolver | URL nguồn và ứng viên media/range |
+| Media proxy khi được cấp signed URL | Range audio/video cần đọc |
+| Nhận dạng giọng nói | Audio base64 WAV/Ogg, language, title hint, source URL, tùy chọn; nhận transcript và timestamp |
+| Dịch AI/server | Cue text, ngôn ngữ, style, context/story profile, speaker metadata tùy mode |
+| Tổng hợp giọng | Text/batch lines, voice ID, engine, target/align language, speed; nhận audio và có thể có alignment |
+| Nghe thử và đường synth tùy giọng | Voice ID, text thử hoặc cần tổng hợp |
+| Kiểm tra toàn vẹn extension (REA) | Phiên bản, khóa công khai tạm, file digest/root, challenge và proof mã hóa |
 
-Client có media failover bases, refresh guest token, retry HTTP 429 theo pacing và retry một số gateway errors. Có nhánh xử lý seat conflict, hết quota và tài khoản chưa xác thực. Đây là contract nhìn thấy từ client, tên endpoint như `/gemini` chưa đủ để xác định model hay nhà cung cấp chạy bên trong Selltool.
+Client có media failover bases, refresh guest token, retry HTTP 429 theo pacing và retry một số gateway errors. Có nhánh xử lý seat conflict, hết quota và tài khoản chưa xác thực. Đây là contract nhìn thấy từ client; tên endpoint chưa đủ để xác định model hay nhà cung cấp chạy bên trong dịch vụ.
 
 ### 13.2. Các hệ thống khác
 
@@ -405,9 +402,9 @@ Client có media failover bases, refresh guest token, retry HTTP 429 theo pacing
 | OpenRouter, Gemini, OpenAI, Anthropic, DeepSeek, DashScope, Groq, Cerebras, SiliconFlow, xAI | Prompt, lời thoại, context và BYOK authentication | Dùng BYOK provider được cấu hình |
 | `clients2.google.com/service/update2/crx` | Kiểm tra cập nhật extension | URL cập nhật trong manifest |
 
-**Ý nghĩa quyền riêng tư.** Việc chạy một phần pipeline trong Brave vẫn có thể gửi nội dung video ra mạng tùy nhánh. Nếu phụ đề có sẵn, dịch/TTS có thể gửi văn bản. Nếu dùng ASR, audio slice/chunk cùng URL/tiêu đề có thể gửi tới Selltool. Nếu dùng Tab Capture, nguồn thu là audio toàn tab đang được capture. Chrome Translator on-device nếu thực sự khả dụng có thể xử lý bước dịch cục bộ. Mức độ lưu giữ dữ liệu hay sử dụng vào huấn luyện ở server chưa thể kết luận từ code cài đặt.
+**Ý nghĩa quyền riêng tư.** Việc chạy một phần pipeline trong Brave vẫn có thể gửi nội dung video ra mạng tùy nhánh. Nếu phụ đề có sẵn, dịch/TTS có thể gửi văn bản. Nếu dùng ASR, audio slice/chunk cùng URL/tiêu đề có thể gửi tới nhà cung cấp dịch vụ. Nếu dùng Tab Capture, nguồn thu là audio toàn tab đang được capture. Chrome Translator on-device nếu thực sự khả dụng có thể xử lý bước dịch cục bộ. Mức độ lưu giữ dữ liệu hay sử dụng vào huấn luyện ở server chưa thể kết luận từ code cài đặt.
 
-Nguồn `selltool-api.js` dòng 369–450, 492–917, 948–1446, `rea-security.js` dòng 345–cuối tệp và các module `adapters/translators`, `adapters/tts`.
+Nguồn `cloud-api.js` dòng 369–450, 492–917, 948–1446, `rea-security.js` dòng 345–cuối tệp và các module `adapters/translators`, `adapters/tts`.
 
 ## 14. Quyền trình duyệt và bảo mật
 
@@ -421,7 +418,7 @@ Nguồn `selltool-api.js` dòng 369–450, 492–917, 948–1446, `rea-security.
 | `alarms` | Công việc định kỳ refresh/maintenance |
 | `declarativeNetRequest` | Rule header phục vụ tải media, trường hợp Edge TTS; có cơ chế rule tạm với referer cho VOD |
 | `scripting` | Đăng ký/chèn content script theo website |
-| `host_permissions` | Bao phủ `https://*/*`, `http://*/*` và các domain Selltool. Phạm vi kỹ thuật rộng để đọc CDN và gọi nhiều provider. |
+| `host_permissions` | Bao phủ `https://*/*`, `http://*/*` và các domain nhà cung cấp dịch vụ. Phạm vi kỹ thuật rộng để đọc CDN và gọi nhiều provider. |
 | `web_accessible_resources` | Chỉ khai báo `icons/*.png` cho website HTTP(S) |
 
 | Cơ chế bảo vệ quan sát được | Cách triển khai | Nhận xét kiến trúc |
@@ -429,14 +426,14 @@ Nguồn `selltool-api.js` dòng 369–450, 492–917, 948–1446, `rea-security.
 | Allowlist | Website preset và custom domain. Main hook + loader có gate và service worker đăng ký script theo match pattern. | Giảm kích hoạt trên website không liên quan. Các host permission được cấp vẫn rộng. |
 | Ranh giới origin | `event.source === window`, kiểm tra origin/tag cho postMessage, phân biệt extension UI sender với content sender. | MAIN world chia sẻ với website, nên dữ liệu đi từ trang phải được xem là dữ liệu không tin cậy. |
 | Bảo vệ cài đặt nhạy cảm | `stripSecretsFromSettings()`, `stripPrivilegedPatchKeys()`, chỉ cho sender có đặc quyền thay server/key. | Giảm việc phát token/key tới content qua cấu hình IPC. |
-| Server base pinning | Ép HTTPS Selltool và subdomain hợp lệ đối với `serverBase`, tách BYOK provider riêng. | Giảm khả năng gửi account token tới host tùy ý. |
-| Media URL validation | Chỉ HTTP(S), từ chối userinfo, chặn API Selltool được đưa vào media fetch, kiểm tra private/loopback hostname, kiểm tra proxy URL và credential theo same-site/known CDN. | Giảm SSRF và gửi credentials tới sai đích. Đây là kiểm tra mã client, chưa được kiểm thử bảo mật chuyên sâu. |
+| Server base pinning | Ép HTTPS nhà cung cấp dịch vụ và subdomain hợp lệ đối với `serverBase`, tách BYOK provider riêng. | Giảm khả năng gửi account token tới host tùy ý. |
+| Media URL validation | Chỉ HTTP(S), từ chối userinfo, chặn API dịch vụ máy chủ được đưa vào media fetch, kiểm tra private/loopback hostname, kiểm tra proxy URL và credential theo same-site/known CDN. | Giảm SSRF và gửi credentials tới sai đích. Đây là kiểm tra mã client, chưa được kiểm thử bảo mật chuyên sâu. |
 | Key vault | AES-GCM 256, IV ngẫu nhiên, PBKDF2 SHA-256 60.000 vòng từ runtime extension ID và salt cài đặt. | Bảo vệ dữ liệu key lưu trữ trước việc đọc trực tiếp bản mã. Extension ID công khai và salt lưu cục bộ, do đó khả năng bảo vệ trước đối tượng đã có toàn quyền đọc profile là giới hạn. |
 | REA attestation | Digest SHA-256 các tệp, root digest chuẩn hóa, challenge-response, kiểm tra chữ ký Ed25519 với public key được pin, ECDH P-256, suy ra AES-GCM key, gửi proof và nhận verdict/token. | Cơ chế xác thực toàn vẹn bản extension với server. Có trạng thái tamper lock và refresh. Hiệu lực cưỡng chế cuối cùng phụ thuộc logic trên server. |
 | Guest access | Ticket và PoW, guest ID, serialize ASR và retry theo rate limit. | Hạn chế lạm dụng tài nguyên theo cách client và server phối hợp. |
 | Seat/lease | ID thiết bị và tab, connector/auth token, acquire/takeover seat. | Quản lý phiên tài khoản và giới hạn sử dụng dịch vụ. |
 
-Nguồn `manifest.json`, `security-guards.js` dòng 148–310, `key-vault.js` dòng 1–138, `rea-security.js` dòng 143–305 và 345–cuối tệp, `selltool-api.js`, `service-worker.js` dòng 511–589 và các handler IPC.
+Nguồn `manifest.json`, `security-guards.js` dòng 148–310, `key-vault.js` dòng 1–138, `rea-security.js` dòng 143–305 và 345–cuối tệp, `cloud-api.js`, `service-worker.js` dòng 511–589 và các handler IPC.
 
 ## 15. Đặc điểm hiệu năng, khả năng mở rộng và giới hạn
 
@@ -450,7 +447,7 @@ Nguồn `manifest.json`, `security-guards.js` dòng 148–310, `key-vault.js` d�
 | Khả năng mở rộng engine | Coordinator và provider adapter chia rõ API, cho phép thêm bộ dịch/voice. | Chuẩn response, mapping cue, giới hạn batch, quyền và xác thực |
 | Đồng bộ | Lập lịch theo `currentTime`, căn clip và tốc độ phát, tránh câu chồng nhau, cache coverage. | Dịch dài hơn bản gốc, seek nhanh, playback speed và voice synthesis latency |
 | Phụ thuộc browser | MV3 service worker có thể dừng khi idle. Sử dụng session storage, offscreen và keepalive để quản lý vòng đời. | Phiên bản Brave/Chromium, quyền capture, khả năng hỗ trợ WebCodecs và Chrome Translator |
-| Phụ thuộc dịch vụ | ASR ở Selltool, web translator/TTS ở nhiều provider, BYOK ở API riêng. | Server quota, availability, API behavior và thay đổi endpoint của bên thứ ba |
+| Phụ thuộc dịch vụ | ASR ở nhà cung cấp dịch vụ, web translator/TTS ở nhiều provider, BYOK ở API riêng. | Server quota, availability, API behavior và thay đổi endpoint của bên thứ ba |
 | Phức tạp bảo trì | Controller hơn 5.000 dòng ở lớp chính, service worker khoảng 3.900 dòng, nhiều nhánh trạng thái và lỗi. | Các thay đổi đồng thời về provider, cache, tab, VOD/live có thể ảnh hưởng nhiều cơ chế liên quan. |
 
 ### Các lỗi hệ thống đã dự liệu trong mã
@@ -469,7 +466,7 @@ Nguồn `manifest.json`, `security-guards.js` dòng 148–310, `key-vault.js` d�
 
 ## 16. Kết luận kiến trúc
 
-TransVideo có thể được mô hình hóa như một hệ thống gồm **thu thập lời thoại → chuẩn hóa → nhận dạng nếu cần → dịch → tạo giọng → lập lịch và phát đồng bộ**. Các adapter đầu vào tách biệt nhiều loại website, trong khi phần lớn pipeline phía sau dùng chung các cue có timestamp. Service worker là trung tâm điều phối I/O, account, provider và trạng thái, content controller chịu trách nhiệm trải nghiệm và đồng bộ, offscreen chịu trách nhiệm xử lý tín hiệu và phát audio.
+Extension tham chiếu có thể được mô hình hóa như một hệ thống gồm **thu thập lời thoại → chuẩn hóa → nhận dạng nếu cần → dịch → tạo giọng → lập lịch và phát đồng bộ**. Các adapter đầu vào tách biệt nhiều loại website, trong khi phần lớn pipeline phía sau dùng chung các cue có timestamp. Service worker là trung tâm điều phối I/O, account, provider và trạng thái, content controller chịu trách nhiệm trải nghiệm và đồng bộ, offscreen chịu trách nhiệm xử lý tín hiệu và phát audio.
 
 | Thành phần quan trọng nhất | Nếu thiếu thành phần này |
 |---|---|
@@ -479,30 +476,24 @@ TransVideo có thể được mô hình hóa như một hệ thống gồm **thu
 | TtsCoordinator | Mất orchestration tạo voice, retry, batch, alignment và cache TTS |
 | ChunkScheduler + VideoSync + DubbingPlayer | Video, phụ đề và âm đọc khó theo cùng timeline, seek và buffer khó quản lý |
 | VideoCacheStore | Replay phải xử lý lại nhiều đoạn, tăng độ trễ và lượng API request |
-| SelltoolApiClient và offscreen | Mất phần tích hợp cloud hoặc các khả năng xử lý âm thanh của browser runtime |
+| CloudApiClient và offscreen | Mất phần tích hợp cloud hoặc các khả năng xử lý âm thanh của browser runtime |
 
-**Độ chắc chắn của kết quả.** Kiến trúc client, tên module, entry point, API được gọi, tham số và logic dự phòng trong báo cáo được xác nhận tĩnh qua bản cài 1.1.4. Kiến trúc bên trong hạ tầng máy chủ, model ASR/LLM/TTS thực tế, mức dùng quota, độ trễ và khả năng tương thích từng website cần quan sát khi chạy hoặc có tài liệu backend để xác nhận.
+**Độ chắc chắn của kết quả.** Kiến trúc client, tên module, entry point, API được gọi, tham số và logic dự phòng trong báo cáo được xác nhận tĩnh qua bản cài khảo sát. Kiến trúc bên trong hạ tầng máy chủ, model ASR/LLM/TTS thực tế, mức dùng quota, độ trễ và khả năng tương thích từng website cần quan sát khi chạy hoặc có tài liệu backend để xác nhận.
 
 ## 17. Tài liệu và truy vết mã nguồn
 
-Thư mục gốc đã kiểm tra trên máy:
+Các module trọng yếu trong gói tham chiếu (đường dẫn tương đối):
 
-```text
-C:\Users\hadmh\AppData\Local\BraveSoftware\Brave-Browser\User Data\Default\Extensions\aofdelmbkdeegjindlaacklmgjlenedm\1.1.4_0
-```
-
-Các tệp trọng yếu có thể mở trực tiếp trong gói cài đặt:
-
-- [manifest.json](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/manifest.json>) — quyền, entry point và metadata.
-- [service-worker.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/background/service-worker.js:3027>) — router IPC và điều phối.
-- [controller.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/controller.js:2785>) — `activatePipeline()`.
-- [page-hook.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/page-hook.js:1910>) — `installHooksOnce()`.
-- [offscreen.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/offscreen/offscreen.js:595>) — `startLiveCapture()`.
-- [adapters/translators/index.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/adapters/translators/index.js:212>) — `translateCues()`.
-- [adapters/tts/index.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/adapters/tts/index.js:952>) — `synthesizeCues()`.
-- [dubbing-player.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/dubbing-player.js:916>) — `tick()`.
-- [selltool-api.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/core/selltool-api.js:1070>) — `runCloudASR()`.
-- [video-store.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/core/video-store.js:214>) — `VideoCacheStore`.
+- manifest.json (`manifest.json`) — quyền, entry point và metadata.
+- service-worker.js (`src/background/service-worker.js:3027`) — router IPC và điều phối.
+- controller.js (`src/content/controller.js:2785`) — `activatePipeline()`.
+- page-hook.js (`src/content/page-hook.js:1910`) — `installHooksOnce()`.
+- offscreen.js (`src/offscreen/offscreen.js:595`) — `startLiveCapture()`.
+- adapters/translators/index.js (`src/adapters/translators/index.js:212`) — `translateCues()`.
+- adapters/tts/index.js (`src/adapters/tts/index.js:952`) — `synthesizeCues()`.
+- dubbing-player.js (`src/content/dubbing-player.js:916`) — `tick()`.
+- cloud-api.js (`src/core/cloud-api.js:1070`) — `runCloudASR()`.
+- video-store.js (`src/core/video-store.js:214`) — `VideoCacheStore`.
 
 Đối chiếu nền tảng Chromium:
 
@@ -511,4 +502,4 @@ Các tệp trọng yếu có thể mở trực tiếp trong gói cài đặt:
 - [Audio recording and screen capture](https://developer.chrome.com/docs/extensions/how-to/web-platform/screen-capture).
 - [Extension service worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle).
 
-Đồ thị mã nguồn được tạo dưới project `transvideo-brave-1.1.4` trong Codebase Memory MCP, cho phép tra cứu các hàm/lớp, gọi qua `trace_path` và mở snippet trực tiếp khi khảo sát sâu hơn.
+Đồ thị mã nguồn hỗ trợ tra cứu hàm, lớp và quan hệ lời gọi trong phạm vi khảo sát.

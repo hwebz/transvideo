@@ -1,6 +1,6 @@
 # TransVideo Core
 
-Portable TypeScript engine for subtitle translation, speech recognition, and video dubbing. Its design follows the functional architecture investigated in [the TransVideo AI 1.1.4 report](Kien-truc-TransVideo-AI-1.1.4.md). This repository contains an independent implementation of the core processing algorithms and integration interfaces.
+Portable TypeScript engine for subtitle translation, speech recognition, and video dubbing. This repository contains an independent implementation of the core processing algorithms and integration interfaces. See the [architecture research](Kien-truc-extension-tham-chieu.md) for background.
 
 The root package exports a runtime-neutral core from `transvideo-core` and Node-specific adapters from `transvideo-core/node`. The latter can be used by Electron's main process, a desktop background service, or a web backend. The core uses typed arrays, standard promises, HTTP transport interfaces and AbortController. It does not import Node, Electron, React or React Native APIs. A separate TypeScript check compiles the core with Node types disabled.
 
@@ -96,7 +96,7 @@ npm run test:extension -- --video output/extension-demo/real-video.mp4 --mode au
 
 Use `--style professional`, `--system-prompt "Your guidance"`, or `--mode captions` with `--youtube` to evaluate other settings. For a local video with an existing WebVTT track, pass `--mode captions --captions-file path/to/transcript.vtt`. Use `--mode live` to reproduce the original tab-audio latency benchmark. The harness uses the documented allowlisted extension ID switch for automated capture in its isolated test profile. Normal installations start capture through the toolbar action.
 
-The original live browser measurements, screenshots and observations from the supplied video are in [the extension evaluation report](output/extension-demo/evaluation.md). Synchronized VOD research is in [the prefetch and synchronization report](Nghien-cuu-prefetch-va-dong-bo-TransVideo.md). Actual playback, buffering, voice timing, and seek measurements for version 0.2.0 are in [the synchronized browser evaluation](output/extension-demo/synchronized-evaluation.md). For version 0.3.0, [the context-aware dialogue evaluation](output/extension-demo/contextual-dialogue-report.md) compares real before/after translations and playback measurements.
+The original live browser measurements, screenshots and observations from the supplied video are in [the extension evaluation report](output/extension-demo/evaluation.md). Synchronized VOD research is in [the prefetch and synchronization report](Nghien-cuu-prefetch-va-dong-bo.md). Actual playback, buffering, voice timing, and seek measurements for version 0.2.0 are in [the synchronized browser evaluation](output/extension-demo/synchronized-evaluation.md). For version 0.3.0, [the context-aware dialogue evaluation](output/extension-demo/contextual-dialogue-report.md) compares real before/after translations and playback measurements.
 
 ## Core architecture
 

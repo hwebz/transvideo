@@ -1,6 +1,6 @@
 # Nghiên cứu prefetch và đồng bộ video, phụ đề, giọng đọc
 
-Khảo sát TransVideo AI 1.1.4 đang được cài trong Brave và đối chiếu với TransVideo Core Live. Tham chiếu kiến trúc đầy đủ tại [báo cáo ban đầu](Kien-truc-TransVideo-AI-1.1.4.md).
+Khảo sát cơ chế đồng bộ của extension tham chiếu và đối chiếu với TransVideo Core Live. Tham chiếu kiến trúc đầy đủ tại [báo cáo ban đầu](Kien-truc-extension-tham-chieu.md).
 
 ## 1. Nguyên nhân lệch thời gian ở bản demo hiện tại
 
@@ -10,7 +10,7 @@ Kết quả thử trực tiếp YouTube ở lần trước cho thấy thời gia
 
 tabCapture trả một media stream của tab đang được trình duyệt phát. Để xử lý câu tương lai, hệ thống cần caption track đã có hoặc một nguồn media VOD có thể đọc độc lập với vị trí đang xem. [Chrome tabCapture](https://developer.chrome.com/docs/extensions/reference/api/tabCapture/).
 
-## 2. TransVideo AI 1.1.4 làm gì để đồng bộ?
+## 2. Cơ chế đồng bộ của extension tham chiếu
 
 | Lớp | Cơ chế đã xác nhận trong mã cài đặt | Ý nghĩa |
 |---|---|---|
@@ -25,7 +25,7 @@ tabCapture trả một media stream của tab đang được trình duyệt phá
 | Hiển thị subtitle | Khi chỉ dùng subtitle, chọn cue theo timestamp. Khi dubbing, ưu tiên cue của đoạn voice đang phát | Subtitle, audio đã dịch và video cùng một timeline |
 | Cache | Lưu bản dịch text, phạm vi đã xử lý và thông tin nguồn video, dùng lại khi xem tiếp hoặc đổi voice | Giảm xử lý lặp lại |
 
-### Các giá trị quan sát trong phiên bản 1.1.4
+### Các giá trị quan sát trong phiên bản khảo sát
 
 | Tham số | Giá trị trong mã |
 |---|---|
@@ -38,7 +38,7 @@ tabCapture trả một media stream của tab đang được trình duyệt phá
 | Block TTS theo planner | Các hằng số mục tiêu 10–20 giây, tối đa 399 ký tự, block thực tế còn phụ thuộc câu và khoảng lặng |
 | Gate VOD thông thường | Chờ buffer an toàn tối đa khoảng 16 giây trước khi mở phát. Video rất ngắn (≤ 25 giây) có nhánh chờ xử lý toàn bộ. Điều kiện Ordered TTS có thể mở phát sớm hơn |
 
-Các con số trên là tham số và điều kiện đọc được trong mã. Chế độ thực tế phụ thuộc nguồn video, lựa chọn dịch/voice, cache, tốc độ dịch vụ và trạng thái phát. Nghiên cứu này xác nhận logic client của TransVideo 1.1.4 qua mã cài đặt, còn tốc độ dịch vụ Selltool cần benchmark riêng.
+Các con số trên là tham số và điều kiện đọc được trong mã. Chế độ thực tế phụ thuộc nguồn video, lựa chọn dịch/voice, cache, tốc độ dịch vụ và trạng thái phát. Nghiên cứu này xác nhận logic client của extension tham chiếu, còn tốc độ dịch vụ máy chủ cần benchmark riêng.
 
 ~~~mermaid
 flowchart LR
@@ -136,15 +136,15 @@ Các ngưỡng cần được điều chỉnh bằng p95 thời gian xử lý v�
 
 Các mục tiêu sai lệch trên áp dụng cho việc lập lịch phát, với giả thiết timestamp nguồn đủ chính xác. Độ chính xác theo từng từ hoặc lip-sync cần alignment chi tiết hơn với tín hiệu audio.
 
-## 6. Mã nguồn TransVideo đối chiếu
+## 6. Mã nguồn tham chiếu đối chiếu
 
-Các tệp thuộc bản cài đặt 1.1.4, dùng làm nguồn khảo sát kỹ thuật.
+Các đường dẫn tương đối trong mã nguồn tham chiếu, dùng làm nguồn khảo sát kỹ thuật.
 
-- [caption-track.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/adapters/groups/caption-track.js:195>) — đọc track YouTube trước và chuyển nhánh khi thiếu CC.
-- [service-worker.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/background/service-worker.js:1659>) — chuẩn bị audio VOD.
-- [chunk-scheduler.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/core/chunk-scheduler.js:156>) — ưu tiên cửa sổ gần con trỏ phát.
-- [controller.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/controller.js:511>) — quyết định hold/release video.
-- [Cấu hình Ordered TTS](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/controller.js:5225>) — cấu hình queue thực tế.
-- [tts-block-planner.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/core/tts-block-planner.js:431>) — kiểm tra điều kiện sẵn sàng trước khi phát.
-- [dubbing-player.js](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/dubbing-player.js:916>) — phát voice theo timeline.
-- [Hiển thị subtitle](<C:/Users/hadmh/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Extensions/aofdelmbkdeegjindlaacklmgjlenedm/1.1.4_0/src/content/controller.js:4051>) — hiển thị subtitle theo video và voice đang phát.
+- caption-track.js (`src/adapters/groups/caption-track.js:195`) — đọc track YouTube trước và chuyển nhánh khi thiếu CC.
+- service-worker.js (`src/background/service-worker.js:1659`) — chuẩn bị audio VOD.
+- chunk-scheduler.js (`src/core/chunk-scheduler.js:156`) — ưu tiên cửa sổ gần con trỏ phát.
+- controller.js (`src/content/controller.js:511`) — quyết định hold/release video.
+- Cấu hình Ordered TTS (`src/content/controller.js:5225`) — cấu hình queue thực tế.
+- tts-block-planner.js (`src/core/tts-block-planner.js:431`) — kiểm tra điều kiện sẵn sàng trước khi phát.
+- dubbing-player.js (`src/content/dubbing-player.js:916`) — phát voice theo timeline.
+- Hiển thị subtitle (`src/content/controller.js:4051`) — hiển thị subtitle theo video và voice đang phát.
