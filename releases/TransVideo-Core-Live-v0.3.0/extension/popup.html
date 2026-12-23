@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>TransVideo Core Live</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <header class="header">
+      <img class="logo" src="icon48.png" alt="">
+      <div class="brand"><h1>TransVideo Core</h1><p>Live video translation</p></div>
+      <span class="status" id="status">Ready</span>
+    </header>
+    <main>
+      <section class="controls" aria-label="Translation settings">
+        <label class="label" for="mode">Playback mode</label>
+        <select id="mode"><option value="auto">Auto · synchronized prefetch</option><option value="audio">Audio prefetch · speech recognition</option><option value="captions">Caption prefetch · text translation</option><option value="live">Live tab audio · immediate capture</option></select>
+        <div class="two">
+          <label>Original language<select id="sourceLanguage"><option value="auto">Auto detect</option><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="vi">Vietnamese</option><option value="es">Spanish</option><option value="fr">French</option></select></label>
+          <label>Translate to<select id="targetLanguage"><option value="vi">Vietnamese</option><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option></select></label>
+        </div>
+        <label>Translation style<select id="style"></select></label>
+        <label>Voice <span class="subtle">(optional dubbing)</span>
+          <div class="voice-row"><input id="voiceId" list="voices" placeholder="default, sarah, brian…"><datalist id="voices"></datalist><button id="refreshVoices" class="secondary compact" type="button">Voices</button></div>
+        </label>
+        <div class="switches">
+          <label class="toggle"><input id="dubbing" type="checkbox"><span class="track"></span><span>Dubbing</span></label>
+          <label class="toggle"><input id="bilingual" type="checkbox"><span class="track"></span><span>Bilingual</span></label>
+        </div>
+        <button class="primary" id="action" type="button">Start translation</button>
+        <p id="message" class="message" role="status">Open a video in the active tab.</p>
+        <p id="bufferInfo" class="counts" hidden></p>
+      </section>
+      <section class="monitor" aria-label="Live performance">
+        <div class="section-title"><h2>Live performance</h2><button id="export" class="text-button" type="button">Export metrics</button></div>
+        <div class="metrics">
+          <div><span>STT</span><strong id="stt">—</strong></div>
+          <div><span>Translation</span><strong id="llm">—</strong></div>
+          <div><span>TTS</span><strong id="tts">—</strong></div>
+          <div><span id="lagMetric" title="From finalized audio chunk or caption cue to translated subtitle">Subtitle lag</span><strong id="lag">—</strong></div>
+        </div>
+        <p class="counts" id="counts">0 chunks · 0 translated · 0 dropped</p>
+        <div class="last-cue" id="lastCue" hidden><span id="original"></span><strong id="translation"></strong></div>
+      </section>
+      <details class="settings" id="settings">
+        <summary><span>9router & advanced settings</span><span class="chevron">+</span></summary>
+        <div class="settings-body">
+          <label>Local endpoint<input id="endpoint" type="url" spellcheck="false"></label>
+          <label>API key<input id="apiKey" type="password" autocomplete="off" placeholder="Enter your 9router key"></label>
+          <p class="hint">Stored for this browser session.</p>
+          <label>STT model<input id="sttModel" spellcheck="false"></label>
+          <label>Translation model / combo<input id="llmModel" spellcheck="false"></label>
+          <label>TTS model<input id="ttsModel" spellcheck="false"></label>
+          <label>Maximum audio chunk<select id="chunkSec"><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="4">4 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option></select></label>
+          <label>Custom system prompt<textarea id="systemPrompt" rows="3" placeholder="e.g. Xưng hô mình và anh em…"></textarea></label>
+          <button id="save" class="secondary save" type="button">Save settings</button>
+        </div>
+      </details>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

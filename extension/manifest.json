@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "TransVideo Core Live",
+  "short_name": "TV Core",
+  "version": "0.4.0",
+  "description": "A demonstration of live video translation and dubbing with the portable TransVideo core and 9router.",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxGAHeKnd2h2sqfKqCu6Gfbq4dRIREoTgm8A9Q0ZkkS+9PQEY+L+0L8NWON9uCOvqoeenTkdj7VND/zF8XIYfQmec7td1Cmz4UgGypVVqBBzkoZLRYbKdDfkgp/pxNgRQ53OMNBI7/Cwg9zMtTvhU/CuKDSIhLG9eh0vwI7W1ZKHPEOQmAWwAbBlmyb2sXdRi8T7bX42kVXSxlyYth5TyqZLKLOmUZCN22WXdN2A0KcmkFx7Q1E6ApSb/Sg/18dvjakDwR2Dgld8Yv638UDgTpwFOpLl/7OEN/kPTmDRSRKRrYiQPALtO+BAGVuf/s+wcyFro0KVRzkiDfgwuP4P6XQIDAQAB",
+  "permissions": ["storage", "activeTab", "scripting", "tabCapture", "offscreen", "tabs", "webNavigation", "webRequest"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*", "https://www.youtube.com/*", "https://*.youtube.com/*", "https://*.googlevideo.com/*", "https://*.motphimt.com/*", "https://*.kvp1202.com/*", "https://*.animevietsub.zone/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": {
+    "default_title": "TransVideo Core Live",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" }
+  },
+  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y" } } }
+}

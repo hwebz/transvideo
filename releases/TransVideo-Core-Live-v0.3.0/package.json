@@ -1,0 +1,37 @@
+{
+  "name": "transvideo-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portable video translation and dubbing engine",
+  "exports": {
+    ".": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.core.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "cli": "node dist/node/cli.js",
+    "benchmark:9router": "node dist/node/benchmark-9router.js",
+    "media:bridge": "node scripts/media-bridge.mjs",
+    "build:extension": "tsc -p tsconfig.extension.json && node scripts/build-extension.mjs",
+    "test:extension": "npm run build:extension && node scripts/test-extension.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3"
+  }
+}
