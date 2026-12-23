@@ -58,17 +58,19 @@ import { MARKDOWN_PREVIEW_CSS, renderMarkdown } from "./markdown-preview.js";
           font:14px/1.5 Roboto,Arial,sans-serif; background:var(--yt-spec-raised-background,#f7f7f7);
           border:1px solid var(--md-line); border-radius:12px; overflow:hidden; margin-top: 20px; }
         :host-context(html[dark]) details { background:var(--yt-spec-raised-background,#202020); --md-muted:var(--yt-spec-text-secondary,#aaa); --md-accent:var(--yt-spec-call-to-action,#3ea6ff); }
-        summary { list-style:none; display:flex; align-items:center; gap:12px; cursor:pointer; padding:13px 16px; min-height:48px; user-select:none; }
+        summary { list-style:none; display:flex; flex-direction:column; gap:4px; cursor:pointer; padding:8px 14px; min-height:48px; user-select:none; }
         summary::-webkit-details-marker { display:none; }
         summary:hover { background:var(--md-surface); }
-        .heading { font-size:15px; font-weight:650; flex:1; min-width:0; }
-        .status { color:var(--md-muted); font-size:12px; white-space:nowrap; display:flex; align-items:center; gap:7px; }
-        .status[data-status="running"]::before { content:""; width:11px; height:11px; border:2px solid var(--md-line); border-top-color:var(--md-accent); border-radius:50%; animation:spin .8s linear infinite; }
+        .header-main { display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; }
+        .header-info { display:flex; align-items:center; gap:9px; flex:1 1 290px; min-width:0; }
+        .heading { font-size:15px; font-weight:650; white-space:nowrap; flex:none; }
+        .status { color:var(--md-muted); font-size:12px; white-space:nowrap; display:flex; align-items:center; gap:6px; flex:none; }
+        .status[data-status="running"]::before { content:""; width:11px; height:11px; flex:none; border:2px solid var(--md-line); border-top-color:var(--md-accent); border-radius:50%; animation:spin .8s linear infinite; }
         .status[data-status="complete"] { color:var(--md-accent); }
         .chevron { width:8px; height:8px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); margin:0 3px 4px; flex:none; transition:transform .15s; }
         details[open] .chevron { transform:rotate(225deg); margin-bottom:0; }
         .body { border-top:1px solid var(--md-line); padding:14px 17px 16px; }
-        .toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+        .toolbar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:none; }
         button { border:0; border-radius:18px; font:600 13px/1.4 Roboto,Arial,sans-serif; min-height:34px; padding:7px 15px; cursor:pointer; color:inherit; background:var(--md-surface); }
         button.primary { color:var(--yt-spec-static-brand-white,#fff); background:#1769c3; }
         button.primary:hover { background:#11569f; }
@@ -76,29 +78,39 @@ import { MARKDOWN_PREVIEW_CSS, renderMarkdown } from "./markdown-preview.js";
         button:not(:disabled):hover { filter:brightness(1.08); }
         button:disabled { opacity:.55; cursor:default; }
         button:focus-visible, summary:focus-visible { outline:2px solid var(--md-accent); outline-offset:-2px; }
-        .message { margin:0 0 8px; color:var(--md-muted); font-size:13px; overflow-wrap:anywhere; }
+        .message { color:var(--md-muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
         .message.error { color:var(--yt-spec-themed-red,#c52a2a); }
-        .meta { color:var(--md-muted); font-size:12px; margin:0 0 12px; overflow-wrap:anywhere; }
-        .preview { font-size:14px; padding:15px 0 3px; border-top:1px solid var(--md-line); max-height: 500px; overflow: hidden; overflow-y: visible; }
-        .warnings { color:var(--md-muted); font-size:12px; margin:12px 0 0; }
+        .meta { color:var(--md-muted); font-size:12px; line-height:1.4; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .preview { font-size:14px; max-height:500px; overflow:hidden; overflow-y:auto; }
+        .warnings { color:var(--md-muted); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
         [hidden] { display:none!important; }
         @keyframes spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .status::before { animation:none!important; } }
         ${MARKDOWN_PREVIEW_CSS}
       </style>
       <details id="details">
-        <summary><span class="heading">Video summary</span><span class="status" id="status">Ready</span><span class="chevron" aria-hidden="true"></span></summary>
-        <div class="body">
-          <div class="toolbar"><button type="button" class="primary" id="action">Summarize video</button><button type="button" id="copy" title="Copy raw summary text" hidden>Copy</button></div>
-          <p id="message" class="message" role="status"></p>
-          <p id="meta" class="meta" hidden></p>
+        <summary>
+          <span class="header-main">
+            <span class="header-info"><span class="heading">Video summary</span><span class="status" id="status" role="status">Ready</span><span id="meta" class="meta" hidden></span></span>
+            <span class="toolbar"><button type="button" class="primary" id="action">Summarize video</button><button type="button" id="copy" title="Copy raw summary text" hidden>Copy</button></span>
+            <span class="chevron" aria-hidden="true"></span>
+          </span>
+          <span id="message" class="message" role="status"></span>
+          <span id="warnings" class="warnings" hidden></span>
+        </summary>
+        <div class="body" id="body" hidden>
           <article id="preview" class="preview markdown-preview" aria-label="Video summary preview" hidden></article>
-          <p id="warnings" class="warnings" hidden></p>
         </div>
       </details>`;
     el<HTMLDetailsElement>("details").addEventListener("toggle", () => { if (el<HTMLDetailsElement>("details").open) render(); });
-    el<HTMLButtonElement>("action").addEventListener("click", () => { void performAction(); });
-    el<HTMLButtonElement>("copy").addEventListener("click", async () => {
+    el<HTMLButtonElement>("action").addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      void performAction();
+    });
+    el<HTMLButtonElement>("copy").addEventListener("click", async event => {
+      event.preventDefault();
+      event.stopPropagation();
       const text = state.result?.text ?? state.partialText;
       if (!text) return;
       const button = el<HTMLButtonElement>("copy");
@@ -118,17 +130,18 @@ import { MARKDOWN_PREVIEW_CSS, renderMarkdown } from "./markdown-preview.js";
     const running = state.status === "running";
     const result = state.result;
     const text = result?.text ?? state.partialText ?? "";
-    const labels: Record<SummaryState["status"], string> = { idle: "Ready", running: text ? "Receiving summary" : "Generating…", complete: "Summary ready", cancelled: "Cancelled", error: "Summary failed" };
+    const labels: Record<SummaryState["status"], string> = { idle: "Ready", running: state.message || "Generating summary…", complete: "Summary ready", cancelled: "Cancelled", error: "Summary failed" };
     const status = el("status");
     status.textContent = labels[state.status];
+    status.title = state.status === "idle" ? "Uses your saved extension summary settings." : labels[state.status];
     status.dataset.status = state.status;
     const action = el<HTMLButtonElement>("action");
     action.textContent = running ? "Cancel summary" : result ? "Regenerate" : "Summarize video";
     action.disabled = busy;
     el<HTMLButtonElement>("copy").hidden = !text;
     const message = el("message");
-    message.textContent = actionError || (state.status === "idle" ? "Uses your saved extension summary settings." : state.message);
-    message.hidden = Boolean(result && !actionError);
+    message.textContent = actionError || (state.status === "error" ? state.message : "");
+    message.hidden = !message.textContent;
     message.classList.toggle("error", Boolean(actionError) || state.status === "error");
     const meta = el("meta");
     const details = [state.sourceDetail, result ? result.complete ? "Full transcript" : "Partial transcript" : text && !running ? "Incomplete draft" : undefined];
@@ -136,8 +149,10 @@ import { MARKDOWN_PREVIEW_CSS, renderMarkdown } from "./markdown-preview.js";
     if (result && state.startedAt !== undefined && state.updatedAt !== undefined) details.push(`${Math.max(0, (state.updatedAt - state.startedAt) / 1000).toFixed(1)}s total`);
     if (result?.inputTokens !== undefined || result?.outputTokens !== undefined) details.push(`${result.inputTokens ?? 0} in / ${result.outputTokens ?? 0} out tokens`);
     meta.textContent = details.filter(Boolean).join(" · ");
+    meta.title = meta.textContent;
     meta.hidden = !meta.textContent;
     const preview = el("preview");
+    el("body").hidden = !text;
     preview.hidden = !text;
     // Keep a collapsed panel cheap, even while the model is streaming.
     if (text && el<HTMLDetailsElement>("details").open) renderMarkdown(preview, text);
