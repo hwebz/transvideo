@@ -1,8 +1,11 @@
-import type { Cue, TimeRange, TimingEvent, TranslatedCue } from "../../src/core/index.js";
+import type { Cue, Media, SummaryProgress, SummaryTranscript, TimeRange, TimingEvent, TranslatedCue, VideoSummary } from "../../src/core/index.js";
 
 export const CONFIG_KEY = "tv-core-config";
 export const KEY_KEY = "tv-core-api-key";
 export const RUN_KEY = "tv-core-run";
+export const SUMMARY_KEY = "tv-core-summary";
+export const TRANSCRIPT_KEY = "tv-core-transcript";
+export const SUMMARY_TRANSCRIPT_KEY = "tv-core-summary-transcript";
 
 export interface DemoConfig {
   endpoint: string;
@@ -15,6 +18,10 @@ export interface DemoConfig {
   style: string;
   contextBudget: "compact" | "balanced";
   systemPrompt: string;
+  summaryModel: string;
+  summaryPrompt: string;
+  summaryScope: "auto" | "captured";
+  summaryCaptionProvider: "auto" | "local";
   dubbing: boolean;
   bilingual: boolean;
   mode: "auto" | "audio" | "captions" | "live";
@@ -29,6 +36,7 @@ export const DEFAULT_CONFIG: DemoConfig = {
   sttModel: "cx/transcribe", llmModel: "Daily",
   ttsModel: "openrouter/elevenlabs/eleven-v4-turbo/brian", voiceId: "default",
   sourceLanguage: "auto", targetLanguage: "vi", style: "general", systemPrompt: "", contextBudget: "compact",
+  summaryModel: "", summaryPrompt: "", summaryScope: "auto", summaryCaptionProvider: "auto",
   dubbing: false, bilingual: true, mode: "auto", chunkSec: 2, vadPauseSec: 0.3, version: 2
 };
 
@@ -43,6 +51,10 @@ export function normalizeConfig(config?: unknown): DemoConfig {
   if ((config as Partial<DemoConfig> | undefined)?.version !== 2 && value.mode === "audio") value.mode = "auto";
   if (!["auto", "audio", "captions", "live"].includes(value.mode)) throw new Error("Invalid input mode");
   if (!["compact", "balanced"].includes(value.contextBudget)) value.contextBudget = DEFAULT_CONFIG.contextBudget;
+  value.summaryModel = typeof value.summaryModel === "string" ? value.summaryModel.trim() : "";
+  value.summaryPrompt = typeof value.summaryPrompt === "string" ? value.summaryPrompt.trim().slice(0, 4000) : "";
+  if (value.summaryScope !== "captured") value.summaryScope = "auto";
+  if (value.summaryCaptionProvider !== "local") value.summaryCaptionProvider = "auto";
   value.version = 2;
   value.chunkSec = Math.max(1.5, Math.min(8, Number(value.chunkSec) || DEFAULT_CONFIG.chunkSec));
   value.vadPauseSec = Math.max(0.2, Math.min(0.8, Number(value.vadPauseSec) || DEFAULT_CONFIG.vadPauseSec));
@@ -68,6 +80,8 @@ export interface RunState {
   frameId?: number;
   documentId?: string;
   playerIndex?: number;
+  closedShadowPlayer?: boolean;
+  playerHost?: string;
   playerType?: string;
   mediaProtocol?: string;
   prefetchFailure?: string;
@@ -118,6 +132,63 @@ export function emptyRun(): RunState {
     chunks: 0, translatedCount: 0, voicesStarted: 0, voicesFinished: 0, dropped: 0, history: [], timings: [], warnings: [] };
 }
 
+export interface TranscriptRecord {
+  runId: string;
+  tabId: number;
+  pageUrl: string;
+  frameId: number;
+  documentId?: string;
+  cues: Cue[];
+  truncated: boolean;
+}
+
+export interface SummaryState {
+  id: string | null;
+  tabId: number | null;
+  frameId?: number;
+  documentId?: string;
+  title: string;
+  pageUrl?: string;
+  source?: VideoSummary["source"];
+  sourceDetail?: string;
+  updatedAt?: number;
+  requestStartedAt?: number;
+  startedAt?: number;
+  firstTextAt?: number;
+  partialText?: string;
+  textSequence?: number;
+  status: "idle" | "running" | "complete" | "cancelled" | "error";
+  message: string;
+  progress?: SummaryProgress;
+  result?: VideoSummary;
+}
+
+export function emptySummary(): SummaryState {
+  return { id: null, tabId: null, title: "", status: "idle", message: "Summarize the active video's subtitles or speech." };
+}
+
+export interface SummaryJob {
+  id: string;
+  config: DemoConfig;
+  apiKey: string;
+  media: Media;
+  discovery?: VideoDiscovery;
+  captured?: SummaryTranscript;
+  reuseRunId?: string;
+  previous?: SummaryCheckpoint;
+  fetched?: { media: Media; transcript: SummaryTranscript; provider: string };
+}
+
+export interface SummaryCheckpoint {
+  tabId: number;
+  pageUrl: string;
+  frameId?: number;
+  documentId?: string;
+  media: Media;
+  source: VideoSummary["source"];
+  transcript: SummaryTranscript;
+}
+
 /** Only text, timing, and status metadata cross extension context boundaries. */
 export type DemoEvent =
   | { type: "transcript"; cues: Cue[] }
@@ -150,7 +221,7 @@ export interface VideoDiscovery {
   sourceLanguage?: string;
   captions?: Cue[];
   captionPayload?: unknown;
-  captionFormat?: "bilibili-json" | "vtt";
+  captionFormat?: "bilibili-json" | "vtt" | "youtube-json3";
   captionTracks?: { url: string; language?: string }[];
   mediaUrls: string[];
   manifestUrls?: string[];

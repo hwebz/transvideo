@@ -31,9 +31,13 @@
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "markdown-it": "^15.2.1"
   }
 }

@@ -27,17 +27,36 @@ import type { DemoConfig, RunState, VideoClock } from "./shared.js";
   let sourceIdentity: { url: string; duration: number } | undefined;
   let sourceChanged = false;
   let playerIndex: number | undefined;
+  let closedShadowPlayer = false;
+  let lastVideoSearch = 0;
+  let lastVideoCandidate: HTMLVideoElement | undefined;
   let playerWaiting = false;
 
   function video(): HTMLVideoElement | undefined {
     if (controlledVideo?.isConnected) return controlledVideo;
-    if (playerIndex !== undefined) {
+    if (playerIndex !== undefined && !closedShadowPlayer) {
       const selected = document.querySelectorAll("video")[playerIndex];
       if (selected) return selected;
     }
-    const yt = document.querySelector<HTMLVideoElement>("video.html5-main-video");
-    if (yt) return yt;
-    return [...document.querySelectorAll("video")].sort((a, b) => {
+    if (performance.now() - lastVideoSearch < 400 && (!lastVideoCandidate || lastVideoCandidate.isConnected)) return lastVideoCandidate;
+    lastVideoSearch = performance.now();
+    const open: HTMLVideoElement[] = [], closed: HTMLVideoElement[] = [], hosts: HTMLElement[] = [];
+    const visit = (root: Document | ShadowRoot, inClosed: boolean) => {
+      (inClosed ? closed : open).push(...root.querySelectorAll("video"));
+      for (const element of root.querySelectorAll<HTMLElement>("*")) {
+        if (element.shadowRoot) visit(element.shadowRoot, inClosed);
+        else if (closedShadowPlayer && element instanceof HTMLElement) hosts.push(element);
+      }
+    };
+    visit(document, false);
+    if (closedShadowPlayer && chrome.dom?.openOrClosedShadowRoot) for (let i = 0; i < hosts.length; i++) {
+      try { const root = chrome.dom.openOrClosedShadowRoot(hosts[i]!); if (root?.mode === "closed") visit(root, true); } catch { /* Removed host. */ }
+    }
+    const videos = closedShadowPlayer ? closed : open;
+    if (playerIndex !== undefined && videos[playerIndex]) return lastVideoCandidate = videos[playerIndex];
+    const yt = videos.find(video => video.classList.contains("html5-main-video"));
+    if (yt) return lastVideoCandidate = yt;
+    return lastVideoCandidate = videos.sort((a, b) => {
       const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
       return br.width * br.height - ar.width * ar.height;
     })[0];
@@ -48,7 +67,17 @@ import type { DemoConfig, RunState, VideoClock } from "./shared.js";
     const fullscreen = document.fullscreenElement;
     const parent = fullscreen && fullscreen.tagName !== "VIDEO" ? fullscreen : document.documentElement;
     if (host.parentElement !== parent) parent.append(host);
-    const rect = video()?.getBoundingClientRect();
+    let rect = video()?.getBoundingClientRect();
+    if (rect && (Math.min(innerWidth, rect.right) - Math.max(0, rect.left) < 80 ||
+        Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top) < 60)) rect = undefined;
+    if ((!rect || rect.width < 80 || rect.height < 60) && current?.sourceKind === "live-audio" && current.prefetchFailure) {
+      // A top-document live fallback can place the overlay above the visible
+      // iframe even when the browser prohibits injection into that iframe.
+      rect = [...document.querySelectorAll("iframe")].map(frame => frame.getBoundingClientRect())
+        .filter(bounds => bounds.width >= 120 && bounds.height >= 65 && bounds.right > 0 && bounds.bottom > 0 &&
+          bounds.left < innerWidth && bounds.top < innerHeight)
+        .sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? rect;
+    }
     const left = rect && rect.width > 80 ? Math.max(0, rect.left) : 0;
     const top = rect && rect.height > 60 ? Math.max(0, rect.top) : 0;
     const right = rect && rect.width > 80 ? Math.min(innerWidth, rect.right) : innerWidth;
@@ -379,6 +408,9 @@ import type { DemoConfig, RunState, VideoClock } from "./shared.js";
       runId = msg.run.runId;
       current = msg.run;
       playerIndex = msg.run.playerIndex;
+      closedShadowPlayer = Boolean(msg.run.closedShadowPlayer);
+      lastVideoSearch = -Infinity;
+      lastVideoCandidate = undefined;
       captions = new LiveCaptionAssembler();
       captionSequence = 0;
       previousTime = 0;

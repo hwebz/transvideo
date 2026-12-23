@@ -37,6 +37,26 @@
         <p id="prefetchInfo" class="counts" hidden></p>
         <p id="warningInfo" class="counts" hidden></p>
       </section>
+      <details class="monitor summary-panel" id="summaryPanel">
+        <summary><h2>Video summary</h2><span id="summaryStatus" class="subtle">Ready</span><span class="chevron">+</span></summary>
+        <div class="summary-body">
+          <label>Content scope<select id="summaryScope"><option value="auto">Whole video (auto)</option><option value="captured">Processed transcript only</option></select></label>
+          <label>YouTube caption source<select id="summaryCaptionProvider"><option value="auto">Fast · free transcript APIs + local fallback</option><option value="local">Local player / bridge only</option></select></label>
+          <label>Summary model<input id="summaryModel" spellcheck="false" placeholder="Use translation model"></label>
+          <label>Custom summary prompt<textarea id="summaryPrompt" rows="3" maxlength="4000" placeholder="e.g. Executive summary, key points and actionable insights"></textarea></label>
+          <p class="hint">Output uses the selected translation language. For live or hidden media, start translation to collect speech first.</p>
+          <button class="primary" id="summaryAction" type="button">Summarize video</button>
+          <p class="message" id="summaryMessage" role="status"></p>
+          <progress id="summaryProgress" hidden></progress>
+          <div id="summaryResult" hidden>
+            <p class="summary-title" id="summaryTitle"></p>
+            <p class="counts" id="summaryMeta"></p>
+            <p class="counts" id="summaryWarnings" hidden></p>
+            <div class="summary-text markdown-preview" id="summaryText" tabindex="0"></div>
+            <div class="summary-actions"><button class="secondary compact" id="copySummary" type="button">Copy</button><button class="secondary compact" id="downloadSummary" type="button">Download .md</button></div>
+          </div>
+        </div>
+      </details>
       <section class="monitor" aria-label="Live performance">
         <div class="section-title"><h2>Live performance</h2><button id="export" class="text-button" type="button">Export metrics</button></div>
         <div class="metrics">

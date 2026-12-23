@@ -3,29 +3,60 @@ import { reason, type DemoConfig, type VideoDiscovery } from "./shared.js";
 import { openHlsCaptionSource, openSegmentedSource, type PageMediaFetcher } from "./segmented-source.js";
 
 /** Injected into individual permitted frames. Keep this function self-contained. */
-export function probePlayer(): { score: number; duration: number; playing: boolean; playerIndex: number } | undefined {
-  const videos = Array.from(document.querySelectorAll("video"));
-  let best: { score: number; duration: number; playing: boolean; playerIndex: number } | undefined;
-  for (const [playerIndex, el] of videos.entries()) {
-    const rect = el.getBoundingClientRect();
-    const width = Math.min(innerWidth, rect.right) - Math.max(0, rect.left);
-    const height = Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top);
-    if (width < 120 || height < 65 || getComputedStyle(el).visibility === "hidden") continue;
-    const duration = Number.isFinite(el.duration) ? el.duration : 0;
-    const playing = !el.paused && !el.ended;
-    const score = width * height * (playing ? 1.3 : 1) * (duration > 0 ? 1.2 : 1) *
-      (el.classList.contains("html5-main-video") ? 2 : 1);
-    if (!best || score > best.score) best = { score, duration, playing, playerIndex };
+export function probePlayer(searchClosed = true): { score: number; duration: number; playing: boolean; playerIndex: number; closedShadowPlayer?: boolean } | undefined {
+  type Probe = { score: number; duration: number; playing: boolean; playerIndex: number; closedShadowPlayer?: boolean };
+  const openVideos: HTMLVideoElement[] = [];
+  const closedVideos: HTMLVideoElement[] = [];
+  const hosts: HTMLElement[] = [];
+  const visit = (root: Document | ShadowRoot, closed: boolean) => {
+    (closed ? closedVideos : openVideos).push(...root.querySelectorAll("video"));
+    for (const element of root.querySelectorAll<HTMLElement>("*")) {
+      if (element.shadowRoot) visit(element.shadowRoot, closed);
+      else if (searchClosed && element instanceof HTMLElement) hosts.push(element);
+    }
+  };
+  const pick = (videos: HTMLVideoElement[], closedShadowPlayer = false): Probe | undefined => {
+    let best: Probe | undefined;
+    for (const [playerIndex, el] of videos.entries()) {
+      const rect = el.getBoundingClientRect();
+      const width = Math.min(innerWidth, rect.right) - Math.max(0, rect.left);
+      const height = Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top);
+      const visible = width >= 120 && height >= 65 && getComputedStyle(el).visibility !== "hidden";
+      const duration = Number.isFinite(el.duration) ? el.duration : 0;
+      const playing = !el.paused && !el.ended && el.readyState >= 2;
+      // Some custom players render through a canvas while the backing video
+      // is hidden. Prefer visible media, but retain a playing backing element.
+      if (!visible && !(playing && el.videoWidth > 0 && el.videoHeight > 0)) continue;
+      const score = (visible ? width * height : 500) * (playing ? 1.3 : 1) * (duration > 0 ? 1.2 : 1) *
+        (el.classList.contains("html5-main-video") ? 2 : 1);
+      if (!best || score > best.score) best = { score, duration, playing, playerIndex, ...(closedShadowPlayer ? { closedShadowPlayer } : {}) };
+    }
+    return best;
+  };
+  const direct = pick(Array.from(document.querySelectorAll("video")));
+  if (direct && direct.score > 30000 && (direct.playing || direct.duration > 0)) return direct;
+  visit(document, false);
+  const open = pick(openVideos);
+  if (!searchClosed || open?.playing || (open && open.duration > 0 && open.score > 30000) ||
+      typeof chrome === "undefined" || !chrome.dom?.openOrClosedShadowRoot) return open;
+  // The browser exposes closed shadow roots to extension isolated worlds.
+  // Keep their indices in a separate list, shared with discovery and overlay.
+  for (let i = 0; i < hosts.length; i++) {
+    try {
+      const root = chrome.dom.openOrClosedShadowRoot(hosts[i]!);
+      if (root?.mode === "closed") visit(root, true);
+    } catch { /* A host may have been removed while scanning. */ }
   }
-  return best;
+  const closed = pick(closedVideos, true);
+  return closed && (!open || closed.score > open.score) ? closed : open;
 }
 
 /** Executed in the page's MAIN world so player metadata and ordinary media URLs are visible. */
-export async function discoverVideo(language: string, preferCaptions: boolean, playerIndex?: number): Promise<VideoDiscovery> {
+export async function discoverVideo(language: string, preferCaptions: boolean, playerIndex?: number, closedShadowPlayer = false, allowOtherCaptionLanguages = false): Promise<VideoDiscovery> {
   type PlayerData = {
     captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { baseUrl?: string; languageCode?: string; kind?: string }[] } };
     streamingData?: { formats?: { url?: string; mimeType?: string }[]; adaptiveFormats?: { url?: string; mimeType?: string }[] };
-    videoDetails?: { isLive?: boolean; lengthSeconds?: string };
+    videoDetails?: { isLive?: boolean; lengthSeconds?: string; videoId?: string };
   };
   type BiliSubtitle = { lan?: string; lan_doc?: string; subtitle_url?: string };
   type BiliVideoData = { duration?: number; subtitle?: { list?: BiliSubtitle[] } };
@@ -39,9 +70,26 @@ export async function discoverVideo(language: string, preferCaptions: boolean, p
   const isPluralsight = /(^|\.)pluralsight\.com$/i.test(location.hostname);
   const biliVideo = isBilibili ? globals.__INITIAL_STATE__?.videoData : undefined;
   const biliPlayInfo = isBilibili ? globals.__playinfo__ : undefined;
-  const findVideo = () => (playerIndex === undefined ? undefined : document.querySelectorAll("video")[playerIndex]) ??
-    document.querySelector<HTMLVideoElement>("video.html5-main-video") ??
-    Array.from(document.querySelectorAll("video")).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  const findVideo = () => {
+    const direct = playerIndex === undefined || closedShadowPlayer ? undefined : document.querySelectorAll("video")[playerIndex];
+    if (direct) return direct;
+    const open: HTMLVideoElement[] = [], closed: HTMLVideoElement[] = [], hosts: HTMLElement[] = [];
+    const visit = (root: Document | ShadowRoot, inClosed: boolean) => {
+      (inClosed ? closed : open).push(...root.querySelectorAll("video"));
+      for (const element of root.querySelectorAll<HTMLElement>("*")) {
+        if (element.shadowRoot) visit(element.shadowRoot, inClosed);
+        else if (closedShadowPlayer && element instanceof HTMLElement) hosts.push(element);
+      }
+    };
+    visit(document, false);
+    if (closedShadowPlayer && chrome.dom?.openOrClosedShadowRoot) for (let i = 0; i < hosts.length; i++) {
+      try { const root = chrome.dom.openOrClosedShadowRoot(hosts[i]!); if (root?.mode === "closed") visit(root, true); } catch { /* Removed host. */ }
+    }
+    const videos = closedShadowPlayer ? closed : open;
+    return (playerIndex === undefined ? undefined : videos[playerIndex]) ??
+      videos.find(video => video.classList.contains("html5-main-video")) ??
+      videos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  };
   let video = findVideo();
   for (let i = 0; i < 20 && (!video || Number.isNaN(video.duration) ||
       (isPluralsight && (!Number.isFinite(video.duration) || video.duration <= 0))); i++) {
@@ -49,7 +97,9 @@ export async function discoverVideo(language: string, preferCaptions: boolean, p
     video = findVideo();
   }
   const player = document.querySelector("#movie_player") as (HTMLElement & { getPlayerResponse?(): PlayerData }) | null;
-  const response = player?.getPlayerResponse?.() ?? (globalThis as typeof globalThis & { ytInitialPlayerResponse?: PlayerData }).ytInitialPlayerResponse;
+  const playerResponse = player?.getPlayerResponse?.() ?? (globalThis as typeof globalThis & { ytInitialPlayerResponse?: PlayerData }).ytInitialPlayerResponse;
+  const currentVideoId = /(^|\.)youtube\.com$/i.test(location.hostname) ? new URL(location.href).searchParams.get("v") : null;
+  const response = currentVideoId && playerResponse?.videoDetails?.videoId && currentVideoId !== playerResponse.videoDetails.videoId ? undefined : playerResponse;
   type PlayerSource = { file?: string; type?: string };
   type JwItem = { file?: string; type?: string; sources?: PlayerSource[]; tracks?: { file?: string; kind?: string; label?: string; srclang?: string }[] };
   type Jw = { getPlaylistItem?(index?: number): JwItem; getPlaylistIndex?(): number; getPlaylist?(): JwItem[];
@@ -78,7 +128,7 @@ export async function discoverVideo(language: string, preferCaptions: boolean, p
   const result: VideoDiscovery = { url: location.href, duration: Number.isFinite(duration) && duration > 0 &&
       video?.duration !== Infinity && !response?.videoDetails?.isLive ? duration : 0,
     position: video?.currentTime ?? 0, mediaUrls: [], manifestUrls: [],
-    playerType: isPluralsight ? "Pluralsight" : jw ? "JW Player" : isBilibili ? "Bilibili" : response ? "YouTube" : /(^|\.)douyin\.com$/i.test(location.hostname) ? "Douyin" : "HTML5",
+    playerType: isPluralsight ? "Pluralsight" : /(^|\.)(dailymotion\.com|dmcdn\.net)$/i.test(location.hostname) ? "Dailymotion" : jw ? "JW Player" : isBilibili ? "Bilibili" : response ? "YouTube" : /(^|\.)douyin\.com$/i.test(location.hostname) ? "Douyin" : "HTML5",
     protectedMedia: Boolean(video?.mediaKeys) };
   if (!video || (!result.duration && !isPluralsight)) return result;
   const nativeAudioTracks = (video as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean; language?: string }> }).audioTracks;
@@ -152,21 +202,43 @@ export async function discoverVideo(language: string, preferCaptions: boolean, p
       } catch { /* The resolver retries the declared track in the same player document. */ }
     }
     const tracks = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-    const picked = tracks.find(t => wanted && t.languageCode?.startsWith(wanted)) ??
-      (wanted ? undefined : tracks.find(t => t.kind === "asr") ?? tracks[0]);
+    const ordered = tracks.filter(track => track.baseUrl && (!wanted || track.languageCode?.startsWith(wanted) || allowOtherCaptionLanguages))
+      .sort((a, b) => {
+        const score = (track: typeof a) => Number(Boolean(preferred && track.languageCode?.startsWith(preferred))) * 4 + Number(track.kind !== "asr");
+        return score(b) - score(a);
+      });
+    if (!result.captionPayload && ordered.length) {
+      const deadline = Date.now() + (allowOtherCaptionLanguages ? 10000 : 4000);
+      for (const track of ordered.slice(0, 5)) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        try {
+          const url = new URL(track.baseUrl!, location.href);
+          url.searchParams.set("fmt", "json3");
+          const request = await fetch(url, { credentials: "include", signal: AbortSignal.timeout(Math.min(3500, remaining)) });
+          if (!request.ok) { await request.body?.cancel(); continue; }
+          const payload = await request.text();
+          const data = JSON.parse(payload);
+          if (!Array.isArray(data.events) || !data.events.some((event: { segs?: { utf8?: string }[] }) => event.segs?.some(seg => seg.utf8?.trim()))) continue;
+          result.captionPayload = payload;
+          result.captionFormat = "youtube-json3";
+          result.sourceLanguage = track.languageCode;
+          break;
+        } catch { /* Some declared YouTube tracks return an empty or rate-limited response. */ }
+      }
+    }
     const localTrack = captionTracks.find(t => preferred && t.srclang.startsWith(preferred)) ?? (!wanted ? captionTracks[0] : undefined);
     const jwTrack = item?.tracks?.find(t => ["captions", "subtitles"].includes(t.kind || "") &&
       (!wanted || t.label?.toLowerCase().startsWith(wanted)));
-    const captionUrl = picked?.baseUrl || (!pluralsightTrack ? localTrack?.src : undefined) || jwTrack?.file;
+    const captionUrl = (!pluralsightTrack ? localTrack?.src : undefined) || jwTrack?.file;
     if (captionUrl && !result.captionPayload) {
       try {
         const url = new URL(captionUrl, location.href);
-        if (picked) url.searchParams.set("fmt", "json3");
         const request = await fetch(url, { credentials: "include", signal: AbortSignal.timeout(3500) });
         const payload = request.ok ? await request.text() : "";
         if (payload.trim()) {
           result.captionPayload = payload;
-          result.sourceLanguage = picked?.languageCode || localTrack?.srclang || undefined;
+          result.sourceLanguage = localTrack?.srclang || undefined;
         }
       } catch { /* Other source adapters can supply the full transcript. */ }
     }
@@ -348,7 +420,8 @@ async function progressiveAudio(url: string, discovery: VideoDiscovery, media: M
 
 /** A finite VOD source reads future audio without playing the visible video. */
 export async function resolveVodSource(discovery: VideoDiscovery, config: DemoConfig, media: Media,
-  signal: AbortSignal, onProtocol: (protocol: string) => void = () => {}, pageFetch?: PageMediaFetcher): Promise<VodSource | undefined> {
+  signal: AbortSignal, onProtocol: (protocol: string) => void = () => {}, pageFetch?: PageMediaFetcher,
+  options: { preferHlsCaptions?: boolean; allowOtherCaptionLanguages?: boolean } = {}): Promise<VodSource | undefined> {
   const finiteDuration = discovery.duration > 0 && Number.isFinite(discovery.duration);
   const tracks = (discovery.captionTracks ?? []).filter(track => finiteDuration || (discovery.playerType === "Pluralsight" &&
     new URL(track.url).origin === new URL(discovery.url).origin && new URL(track.url).pathname.startsWith("/transcript/api/v1/caption/webvtt/")));
@@ -361,7 +434,7 @@ export async function resolveVodSource(discovery: VideoDiscovery, config: DemoCo
     if (!cues.length && discovery.captionPayload) {
       try {
         const payload = discovery.captionPayload;
-        cues = discovery.captionFormat ? parseCaptions(payload, discovery.captionFormat) :
+        cues = discovery.captionFormat === "youtube-json3" ? parseTimedYouTubeCaptions(payload) : discovery.captionFormat ? parseCaptions(payload, discovery.captionFormat) :
           typeof payload === "string" && payload.trim().startsWith("{")
           ? parseTimedYouTubeCaptions(payload) : parseCaptions(payload);
         if (finiteDuration && discovery.captionFormat === "vtt" && cues.some(cue => cue.end > discovery.duration + 2)) cues = [];
@@ -386,7 +459,7 @@ export async function resolveVodSource(discovery: VideoDiscovery, config: DemoCo
       }
     }
     if (!finiteDuration) throw new Error(captionFailure ?? "No complete Pluralsight caption track is available while video duration is unknown");
-    if (discovery.manifestUrls?.length && (discovery.playerType === "Pluralsight" || config.mode === "captions")) {
+    if (discovery.manifestUrls?.length && (options.preferHlsCaptions || discovery.playerType === "Pluralsight" || config.mode === "captions")) {
       const hlsCaptions = await openHlsCaptionSource(discovery, vodMedia, config.sourceLanguage, signal, pageFetch);
       if (hlsCaptions) { onProtocol("HLS captions"); return hlsCaptions; }
     }
@@ -397,12 +470,13 @@ export async function resolveVodSource(discovery: VideoDiscovery, config: DemoCo
     const url = new URL(discovery.url);
     if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(url.hostname)) {
       const resolved = await (await bridgeRequest("/open", { url: discovery.url, language: config.sourceLanguage,
-        preferCaptions: config.mode !== "audio" }, signal, 17000)).json() as
-        { id: string; duration: number; captions?: unknown; sourceLanguage?: string };
+        preferCaptions: config.mode !== "audio", allowOtherCaptionLanguages: options.allowOtherCaptionLanguages }, signal,
+        options.allowOtherCaptionLanguages ? 65000 : 17000)).json() as
+        { id: string; duration: number; captions?: unknown; captionFormat?: "youtube-json3" | "vtt"; sourceLanguage?: string };
       const resolvedMedia = { ...vodMedia, sourceLanguage: resolved.sourceLanguage || vodMedia.sourceLanguage };
       if (Math.abs(resolved.duration - discovery.duration) > 3) throw new Error("Resolved media duration differs from video");
       if (config.mode !== "audio" && resolved.captions) {
-        const source = captionSource(resolvedMedia, parseTimedYouTubeCaptions(resolved.captions));
+        const source = captionSource(resolvedMedia, resolved.captionFormat === "vtt" ? parseCaptions(resolved.captions, "vtt") : parseTimedYouTubeCaptions(resolved.captions));
         if (source) { onProtocol("YouTube captions"); return source; }
       }
       if (config.mode !== "captions") {
@@ -414,7 +488,7 @@ export async function resolveVodSource(discovery: VideoDiscovery, config: DemoCo
           catch (error) {
             if (sig.aborted) throw error;
             const refreshed = await (await bridgeRequest("/open", { url: discovery.url, language: config.sourceLanguage,
-              preferCaptions: config.mode !== "audio", refresh: true }, sig, 17000)).json() as { id: string };
+              preferCaptions: false, refresh: true }, sig, 50000)).json() as { id: string };
             id = refreshed.id;
             response = await bridgeRequest("/pcm", { id, start, end }, sig, 47000);
           }

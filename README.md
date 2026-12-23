@@ -38,6 +38,26 @@ npm run build:extension
 4. Choose **Auto · synchronized prefetch**, source and target languages, a translation style, and optionally enable **Dubbing**. The **Voices** button retrieves the voice catalog from 9router. Enter a short or provider-qualified voice ID to select a voice.
 5. Click **Start translation** and play the video. Auto mode pauses finite videos while detecting a full caption track or a readable audio source. The video resumes once its opening translated subtitle and voice buffer is ready. The overlay uses the video clock to select cues and the core playback synchronizer schedules decoded speech. Stop from the overlay or popup.
 
+### Video summaries
+
+Expand **Video summary** in the popup. Choose **Whole video (auto)** to fetch the full caption track or transcribe readable VOD audio, or **Processed transcript only** to summarize the speech already collected by translation. Enter a custom summary prompt (for example, `Tóm tắt theo phong cách báo chí, nêu 5 ý chính và kết luận`) and optionally choose a separate 9router LLM model. The output language follows **Translate to**.
+
+Click **Summarize video**. This job runs independently of the translation and dubbing session and continues when the popup closes. If the player exposes only live audio, start translation to collect speech first. The result shows whether the transcript is full or partial, its source, coverage, LLM requests and available token usage. Copy the summary or download it as Markdown. Results and captured text are kept in browser session storage.
+
+On YouTube watch pages, a **Video summary** panel appears directly below the player. It starts collapsed and displays the status of the current video's summary. Expand it to read the live Markdown preview, start or cancel a summary, regenerate it, or use **Copy** to copy the raw Markdown text. The page and popup share the same session state, and the panel resets when YouTube navigates to a different video.
+
+For public YouTube videos, **Fast · free transcript APIs + local fallback** resolves the video ID directly. The core's `fetchYouTubeTranscript` first tries [FreeTranscriptAPI](https://freetranscriptapi.com/docs), then [TranscribeYouTube](https://transcribeyoutube.com/api-docs). These keyless services have per-IP usage limits. Only the public video ID or its canonical URL and requested language are sent; the 9router key stays with the local gateway. If the services fail, the extension falls back to player discovery, the media bridge and available audio. Choose **Local player / bridge only** to use local source resolution. A completed full transcript is cached in session storage and can be reused across repeated summaries of the same YouTube video.
+
+The portable `VideoSummarizer` accepts either a `VodSource` or a timed transcript. It reuses known STT ranges, recognizes missing audio intervals, and joins the complete source speech with minute-level timestamp anchors. Transcripts within the character budget use one LLM request. Longer transcripts are summarized in bounded sections and consolidated into one result. The final LLM response streams into the popup, which displays the first text and total latency when available. Stream activity renews the request timeout, and an interruption after output begins keeps the draft available for reading and copying. Automatic retries occur only before visible output. A 9router connection can supply both `summary` and `asr` providers through `NineRouterClient.createProviders`.
+
+```ts
+const { summary, asr } = await router.createProviders({ llm: true, stt: source.kind === "vod-audio", tts: false }, signal);
+const summarizer = new VideoSummarizer(summary!, asr ? new AsrCoordinator([asr]) : undefined);
+const result = await summarizer.summarize({ source }, {
+  language: "vi", prompt: "Tóm tắt theo phong cách báo chí, nêu các ý chính."
+}, signal, progress => console.log(progress));
+```
+
 ### Local media bridge
 
 Some YouTube players expose a caption URL with an empty response and provide media through segmented streams. The local bridge resolves public YouTube caption tracks and audio URLs, and serves PCM intervals through FFmpeg when captions are unavailable. It uses yt-dlp and FFmpeg on the machine. To run the bridge, install yt-dlp (for example, `python -m pip install yt-dlp`) and provide FFmpeg on PATH or through `FFMPEG_PATH`. Then run:

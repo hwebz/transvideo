@@ -30,7 +30,60 @@ function youtubeId(value) {
   return id;
 }
 
-async function resolveVideo(id, language, signal, preferCaptions) {
+async function fetchCaptions(info, language, signal, allowOtherLanguages) {
+  const manual = info.subtitles ?? {};
+  const automatic = info.automatic_captions ?? {};
+  const native = String(info.language || "en");
+  const preferred = language === "auto" ? native : language;
+  const base = preferred.split("-")[0];
+  const matches = key => key === preferred || key === base || key === `${base}-orig` || key.startsWith(`${base}-`);
+  const manualKeys = Object.keys(manual).filter(matches);
+  const autoKeys = Object.keys(automatic).filter(matches);
+  // yt-dlp exposes original speech as <language>-orig on videos with dubbed
+  // audio. The generic language key can contain translated or rate-limited tracks.
+  autoKeys.sort((a, b) => Number(b.endsWith("-orig")) - Number(a.endsWith("-orig")));
+  const groups = [...manualKeys.map(key => [key, manual[key]])];
+  if (allowOtherLanguages) {
+    const nativeBase = native.split("-")[0];
+    groups.push(...Object.keys(manual).filter(key => !matches(key) && key.split("-")[0] === nativeBase).map(key => [key, manual[key]]),
+      ...Object.keys(automatic).filter(key => !matches(key) && key === `${nativeBase}-orig`).map(key => [key, automatic[key]]));
+  }
+  groups.push(...autoKeys.map(key => [key, automatic[key]]));
+  if (allowOtherLanguages) groups.push(...Object.keys(manual).filter(key => !matches(key) && key.split("-")[0] !== native.split("-")[0]).map(key => [key, manual[key]]));
+  const candidates = [];
+  const seen = new Set();
+  // Keep alternate formats near the preferred track; generic language lists
+  // can contain dozens of translations of each dubbed audio track.
+  for (const [key, tracks] of groups) {
+    const formats = ["json3", "vtt"].map(format => tracks.filter(candidate => candidate.ext === format && typeof candidate.url === "string"));
+    for (let index = 0; index < Math.min(4, Math.max(...formats.map(list => list.length))); index++) {
+      for (const track of formats.map(list => list[index]).filter(Boolean)) {
+        if (seen.has(track.url)) continue;
+        seen.add(track.url);
+        candidates.push({ key, track, format: track.ext });
+      }
+    }
+  }
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(18000)]);
+  for (const { key, track, format } of candidates.slice(0, 12)) {
+    if (deadline.aborted) break;
+    try {
+      const url = new URL(track.url);
+      if (url.protocol !== "https:" || !["www.youtube.com", "youtube.com", "m.youtube.com"].includes(url.hostname) || url.username || url.password) continue;
+      const response = await fetch(url, { headers: info.http_headers || {}, signal: AbortSignal.any([deadline, AbortSignal.timeout(5000)]) });
+      if (!response.ok) { await response.body?.cancel(); continue; }
+      const body = await response.text();
+      if (body.length > 4 * 1024 * 1024) continue;
+      const captions = format === "json3" ? JSON.parse(body) : body;
+      const valid = format === "json3" ? Array.isArray(captions.events) && captions.events.some(event => event.segs?.some(seg => seg.utf8?.trim())) :
+        body.trimStart().startsWith("WEBVTT") && body.includes("-->");
+      if (valid) return { captions, captionFormat: format === "json3" ? "youtube-json3" : "vtt", sourceLanguage: key.replace(/-orig$/, "") };
+    } catch { /* Try another declared track or format. */ }
+  }
+  return {};
+}
+
+async function resolveVideo(id, language, signal, preferCaptions, allowOtherLanguages) {
   const source = "https://www.youtube.com/watch?v=" + id;
   const args = ["--no-warnings", "--skip-download", "--no-playlist", "-J", "-f",
     "bestaudio[format_note*=original][protocol*=m3u8]/bestaudio[format_note*=original]/bestaudio[protocol*=m3u8]/bestaudio", source];
@@ -52,23 +105,8 @@ async function resolveVideo(id, language, signal, preferCaptions) {
   if (mediaUrl.protocol !== "https:" || !mediaUrl.hostname.endsWith(".googlevideo.com"))
     throw new Error("Unexpected YouTube media host");
   const sourceLanguage = language === "auto" ? String(info.language || "en").split("-")[0] : language;
-  let captions;
-  const tracks = [...(info.subtitles?.[sourceLanguage] ?? []), ...(info.automatic_captions?.[sourceLanguage] ?? [])];
-  const track = preferCaptions ? tracks.find(candidate => candidate.ext === "json3" && typeof candidate.url === "string") : undefined;
-  if (track) {
-    try {
-      const url = new URL(track.url);
-      if (url.protocol === "https:" && ["www.youtube.com", "youtube.com"].includes(url.hostname)) {
-        const response = await fetch(url, { headers: info.http_headers || {},
-          signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) });
-        if (response.ok) {
-          const data = await response.json();
-          if (Array.isArray(data.events) && data.events.some(event => event.segs?.length)) captions = data;
-        }
-      }
-    } catch { /* An unavailable caption track falls back to audio. */ }
-  }
-  return { id, url: mediaUrl.href, duration: Number(info.duration), captions, sourceLanguage,
+  const caption = preferCaptions ? await fetchCaptions(info, language, signal, allowOtherLanguages) : {};
+  return { id, url: mediaUrl.href, duration: Number(info.duration), sourceLanguage, ...caption,
     headers: info.http_headers || {}, expiresAt: Date.now() + ttl };
 }
 
@@ -76,15 +114,17 @@ async function openMedia(body, signal) {
   const id = youtubeId(body.url);
   const language = /^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$/.test(String(body.language)) ? body.language : "auto";
   const preferCaptions = body.preferCaptions !== false;
-  const key = id + ":" + language + ":" + preferCaptions;
+  const allowOtherLanguages = body.allowOtherCaptionLanguages === true;
+  const key = id + ":" + language + ":" + preferCaptions + ":" + allowOtherLanguages;
   let entry = byVideo.get(key);
-  if (body.refresh || !entry || entry.expiresAt <= Date.now()) {
-    entry = await resolveVideo(id, language, signal, preferCaptions);
+  if (body.refresh || !entry || entry.expiresAt <= Date.now() || (preferCaptions && !entry.captions && Date.now() - entry.captionAttemptAt > 30000)) {
+    entry = await resolveVideo(id, language, signal, preferCaptions, allowOtherLanguages);
+    entry.captionAttemptAt = Date.now();
     entry.sessionId = randomUUID();
     byVideo.set(key, entry);
     sessions.set(entry.sessionId, entry);
   }
-  return { id: entry.sessionId, duration: entry.duration, captions: entry.captions, sourceLanguage: entry.sourceLanguage };
+  return { id: entry.sessionId, duration: entry.duration, captions: entry.captions, captionFormat: entry.captionFormat, sourceLanguage: entry.sourceLanguage };
 }
 
 async function readPcm(body, signal) {

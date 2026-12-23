@@ -1,7 +1,7 @@
-import { AsrCoordinator, NineRouterClient, TranslationCoordinator, TranslationEngine, TtsCoordinator,
+import { AsrCoordinator, NineRouterClient, TranslationCoordinator, TranslationEngine, TtsCoordinator, VideoSummarizer,
   LiveDubbingQueue, PlaybackSynchronizer, coverageAt, abortError, checkAbort, type AudioClip, type Cue,
-  type LiveSession, type VodSession, type VodSource, type PcmAudio, type MediaRequest, type Media, type PipelineEvent, type Voice } from "../../src/core/index.js";
-import { reason, type DemoConfig, type DemoEvent, type Result, type VideoDiscovery, type VideoClock, type VodStartResult } from "./shared.js";
+  type LiveSession, type VodSession, type VodSource, type PcmAudio, type MediaRequest, type Media, type PipelineEvent, type Voice, type SummaryInput } from "../../src/core/index.js";
+import { reason, type DemoConfig, type DemoEvent, type Result, type VideoDiscovery, type VideoClock, type VodStartResult, type SummaryJob } from "./shared.js";
 import { resolveVodSource } from "./vod-source.js";
 import type { PageMediaFetcher, PageMediaResult } from "./segmented-source.js";
 
@@ -66,6 +66,7 @@ interface ActiveRun {
 }
 
 let active: ActiveRun | undefined;
+let activeSummary: { id: string; controller: AbortController } | undefined;
 
 function message(run: ActiveRun, op: string, data: Record<string, unknown> = {}): void {
   void chrome.runtime.sendMessage({ target: "background", op, runId: run.id, ...data }).catch(() => {});
@@ -342,6 +343,120 @@ function clockVod(run: ActiveRun, clock: VideoClock): void {
   updateVod(run);
 }
 
+function pageMediaFetcher(id: string): PageMediaFetcher {
+  return async (resource, limit, signal) => {
+    checkAbort(signal);
+    const response = await new Promise<Result<PageMediaResult>>((resolve, reject) => {
+      const abort = () => reject(signal.reason ?? abortError());
+      signal.addEventListener("abort", abort, { once: true });
+      void chrome.runtime.sendMessage({ target: "background", op: "read-player-media", runId: id, resource, limit })
+        .then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    });
+    checkAbort(signal);
+    if (!response?.ok) throw new Error(response && !response.ok ? response.error : "Player media request failed");
+    if (!response.value || "error" in response.value) throw new Error(response.value?.error ?? "Player returned no media data");
+    const binary = atob(response.value.data);
+    if (binary.length > limit) throw new Error("Media resource exceeds size limit");
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
+    return { data, url: response.value.url };
+  };
+}
+
+async function summarizeVideo(job: SummaryJob, signal: AbortSignal) {
+  const { config } = job;
+  const reusable = active && active.id === job.reuseRunId && active.session?.kind === "vod" ? active.session : undefined;
+  let source: VodSource | undefined;
+  let failure: string | undefined;
+  let protocol: string | undefined;
+  const previous = job.previous;
+  if (config.summaryScope === "auto" && !job.fetched) {
+    if (reusable?.source.kind === "captions") source = reusable.source;
+    else if (job.discovery) {
+      try {
+        source = await resolveVodSource(job.discovery, { ...config, mode: "auto" }, job.media,
+          signal, detected => { protocol = detected; }, pageMediaFetcher(job.id), { preferHlsCaptions: true, allowOtherCaptionLanguages: true });
+      } catch (error) {
+        checkAbort(signal);
+        failure = reason(error).replace(/https?:\/\/[^\s"']+/gi, "media URL").slice(0, 240);
+      }
+    }
+  }
+  let input: SummaryInput;
+  const reusePrevious = previous && (!source || (source.kind === "vod-audio" && previous.media.id === source.media.id &&
+    Math.abs((previous.media.durationSec ?? 0) - source.media.durationSec) < 0.25));
+  if (job.fetched) {
+    input = { media: job.fetched.media, transcript: job.fetched.transcript, sourceKind: "captions" };
+  } else if (reusePrevious) {
+    input = { media: previous.media, transcript: previous.transcript, sourceKind: previous.source };
+  } else if (source) {
+    const snapshot = source.kind === "vod-audio" && reusable?.source.kind === "vod-audio" &&
+      reusable.source.media.id === source.media.id && Math.abs(reusable.source.media.durationSec - source.media.durationSec) < 0.25 ?
+      reusable.snapshot() : undefined;
+    input = { source, prepared: snapshot ? { cues: snapshot.cues, ranges: snapshot.readyRanges } : undefined };
+  } else {
+    if (!job.captured?.cues.length) throw new Error(`${failure ?? "No full subtitle or audio source is available"}. Start translation and summarize the processed transcript.`);
+    input = { media: job.media, transcript: { ...job.captured, warnings: [...(job.captured.warnings ?? []),
+      ...(config.summaryScope === "auto" ? [failure || "Full video source is unavailable; only processed speech is summarized."] : [])] } };
+  }
+  const sourceKind = "source" in input ? input.source.kind === "captions" ? "captions" : "audio" : input.sourceKind ?? "captured";
+  const sourceDetail = job.fetched ? `${job.fetched.provider}${job.fetched.media.sourceLanguage ? ` (${job.fetched.media.sourceLanguage})` : ""}` : reusePrevious ? "Saved full transcript" : sourceKind === "audio" ?
+    `No readable full subtitles · ${protocol ?? "Audio / STT"}` : protocol ?? (sourceKind === "captions" ? "Available subtitle track" : "Processed transcript");
+  await chrome.runtime.sendMessage({ target: "background", op: "summary-source", id: job.id, source: sourceKind, sourceDetail }).catch(() => {});
+  const router = await new NineRouterClient({ baseUrl: config.endpoint, apiKey: job.apiKey || undefined,
+    sttModel: config.sttModel || undefined, llmModel: config.summaryModel || config.llmModel || undefined,
+    sttTimestamps: "auto", timeoutMs: 60000 }).createProviders({ stt: "source" in input && input.source.kind === "vod-audio", llm: true, tts: false }, signal);
+  if (!router.summary) throw new Error("No summary LLM model is configured");
+  const summarizer = new VideoSummarizer(router.summary, router.asr ? new AsrCoordinator([router.asr]) : undefined);
+  let latestPreview = "", lastPreview = "", lastPreviewAt = 0, textSequence = 0;
+  const publishPreview = async (text: string) => {
+    lastPreview = text;
+    lastPreviewAt = Date.now();
+    await chrome.runtime.sendMessage({ target: "background", op: "summary-text", id: job.id, sequence: ++textSequence, text: text.slice(0, 128_000) }).catch(() => {});
+  };
+  try {
+    return await summarizer.summarize(input, { language: config.targetLanguage, prompt: config.summaryPrompt, sourceLanguage: config.sourceLanguage,
+      onText: text => {
+        if (signal.aborted) return;
+        latestPreview = text;
+        if (text === lastPreview) return;
+        // The first token is sent immediately. Rate-limit later snapshots so
+        // streaming doesn't overwhelm session storage or playback.
+        if (lastPreview && text && Date.now() - lastPreviewAt < 200) return;
+        void publishPreview(text);
+      },
+      onTranscript: async acquired => { await chrome.runtime.sendMessage({ target: "background", op: "summary-transcript", id: job.id, acquired }).catch(() => {}); } }, signal,
+      progress => { void chrome.runtime.sendMessage({ target: "background", op: "summary-progress", id: job.id, progress }).catch(() => {}); });
+  } catch (error) {
+    // Flush the latest text even if the last chunk arrived within the
+    // throttling interval. The background will then mark this draft incomplete.
+    if (!signal.aborted && latestPreview.trim()) await publishPreview(latestPreview);
+    throw error;
+  }
+}
+
+function startSummaryJob(job: SummaryJob): void {
+  activeSummary?.controller.abort();
+  const task = { id: job.id, controller: new AbortController() };
+  activeSummary = task;
+  const heartbeat = setInterval(() => { void chrome.runtime.sendMessage({ target: "background", op: "summary-heartbeat", id: task.id }).catch(() => {}); }, 20000);
+  void (async () => {
+    try {
+      const result = await summarizeVideo(job, task.controller.signal);
+      result.warnings = result.warnings.map(warning => warning.replace(/https?:\/\/[^\s"']+/gi, "media URL"));
+      if (!task.controller.signal.aborted) {
+        const response = await chrome.runtime.sendMessage({ target: "background", op: "summary-complete", id: task.id, result }) as Result;
+        if (!response?.ok) throw new Error(response && !response.ok ? response.error : "Summary result could not be saved");
+      }
+    } catch (error) {
+      if (!task.controller.signal.aborted) await chrome.runtime.sendMessage({ target: "background", op: "summary-failed", id: task.id, error: reason(error) }).catch(() => {});
+    } finally {
+      clearInterval(heartbeat);
+      if (activeSummary === task) activeSummary = undefined;
+    }
+  })();
+}
+
 async function startVodRun(msg: { runId: string; tabId: number; frameId?: number; documentId?: string; config: DemoConfig; apiKey: string; media: Media;
   discovery: VideoDiscovery }): Promise<VodStartResult> {
   await stopRun();
@@ -350,23 +465,7 @@ async function startVodRun(msg: { runId: string; tabId: number; frameId?: number
     pcm: new Inbox(60), captions: new Inbox(60), buffering: true, decoded: new Map(), decodedReady: new Set() };
   active = run;
   try {
-    const pageFetch: PageMediaFetcher = async (resource, limit, signal) => {
-      checkAbort(signal);
-      const response = await new Promise<Result<PageMediaResult>>((resolve, reject) => {
-        const abort = () => reject(signal.reason ?? abortError());
-        signal.addEventListener("abort", abort, { once: true });
-        void chrome.runtime.sendMessage({ target: "background", op: "read-player-media", runId: run.id, resource, limit })
-          .then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-      });
-      checkAbort(signal);
-      if (!response?.ok) throw new Error(response && !response.ok ? response.error : "Player media request failed");
-      if (!response.value || "error" in response.value) throw new Error(response.value?.error ?? "Player returned no media data");
-      const binary = atob(response.value.data);
-      if (binary.length > limit) throw new Error("Media resource exceeds size limit");
-      const data = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
-      return { data, url: response.value.url };
-    };
+    const pageFetch = pageMediaFetcher(run.id);
     let source: VodSource | undefined;
     let protocol: string | undefined;
     let failure: string | undefined;
@@ -467,6 +566,11 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (msg.op === "start") await startRun(msg);
     else if (msg.op === "start-vod") return startVodRun(msg);
     else if (msg.op === "stop") await stopRun(msg.runId);
+    else if (msg.op === "start-summary") startSummaryJob(msg.job as SummaryJob);
+    else if (msg.op === "cancel-summary") {
+      if (activeSummary && activeSummary.id === msg.id) activeSummary.controller.abort();
+    }
+    else if (msg.op === "summary-status") return Boolean(activeSummary && activeSummary.id === msg.id && !activeSummary.controller.signal.aborted);
     else {
       const run = active;
       if (!run || run.id !== msg.runId) return;
